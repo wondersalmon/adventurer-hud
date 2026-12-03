@@ -1,0 +1,29 @@
+name: Check out release toolkit
+description: >-
+  Checks out the private foundry-release-tools repository at the revision
+  pinned in package.json (foundryRelease.revision), the single source of truth.
+
+inputs:
+  ssh-key:
+    description: Read-only deploy key for the private toolkit repository
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Read pinned toolkit revision
+      id: pin
+      shell: bash
+      run: |
+        revision="$(jq -r '.foundryRelease.revision' package.json)"
+        [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid foundryRelease.revision in package.json" >&2; exit 1; }
+        echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+    - name: Check out pinned private release toolkit
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: wondersalmon/foundry-release-tools
+        ref: ${{ steps.pin.outputs.revision }}
+        path: dev/release-tools
+        ssh-key: ${{ inputs.ssh-key }}
+        persist-credentials: false

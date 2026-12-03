@@ -2,12 +2,12 @@ name: CI
 
 on:
   pull_request:
+  # Other branches are covered by pull_request; listing them here ran every
+  # check twice for a branch with an open PR.
   push:
     branches:
       - main
-      - "codex/**"
       - "beta/**"
-      - "feature/**"
       - "release/**"
 
 permissions:
@@ -18,14 +18,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate:
+  verify:
+    uses: ./.github/workflows/verify.yml
+    with:
+      diagnostics-name: ui-diagnostics-${{ github.sha }}
+
+  build:
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -33,55 +40,45 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run checks
-        run: npm run check:ci
-
-      - name: Install browser
-        run: npx playwright install --with-deps chromium
-
-      - name: Check browser layout
-        run: npm run test:ui
-
-      - name: Upload UI diagnostics
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ui-diagnostics-${{ github.sha }}
-          path: |
-            dev/playwright-report
-            dev/test-results
-            dev/coverage
-          if-no-files-found: ignore
-          retention-days: 7
+      - name: Decide whether the build may use private credentials
+        id: trust
+        env:
+          ACTOR: ${{ github.actor }}
+          EVENT: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_USER: ${{ github.event.pull_request.user.login }}
+          REPO: ${{ github.repository }}
+        run: |
+          trusted=false
+          if [ "$ACTOR" != "dependabot[bot]" ] && { [ "$EVENT" = push ] || { [ "$HEAD_REPO" = "$REPO" ] && [ "$PR_USER" != "dependabot[bot]" ]; }; }; then
+            trusted=true
+          fi
+          echo "trusted=$trusted" >> "$GITHUB_OUTPUT"
 
       - name: Check out pinned private release toolkit for trusted builds
-        if: github.actor != 'dependabot[bot]' && (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'))
-        uses: actions/checkout@v7
+        if: steps.trust.outputs.trusted == 'true'
+        uses: ./.github/actions/release-tools
         with:
-          repository: wondersalmon/foundry-release-tools
-          ref: ce0605457e7fe4b12ace77be224d8f9819038de2
-          path: dev/release-tools
           ssh-key: ${{ secrets.RELEASE_TOOLS_SSH_KEY }}
-          persist-credentials: false
 
       - name: Install pinned toolkit dependencies
-        if: github.actor != 'dependabot[bot]' && (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'))
+        if: steps.trust.outputs.trusted == 'true'
         run: npm ci --prefix dev/release-tools --omit=dev --ignore-scripts
 
       - name: Build and verify with shared toolkit
         id: shared-build
-        if: github.actor != 'dependabot[bot]' && (github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'))
+        if: steps.trust.outputs.trusted == 'true'
         run: |
           npm run release:build
           npm run release:verify
 
       - name: Build package without private credentials
-        if: github.actor == 'dependabot[bot]' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.user.login == 'dependabot[bot]'))
+        if: steps.trust.outputs.trusted != 'true'
         run: npm run build
 
       - name: Upload build artifact
         if: steps.shared-build.outcome == 'success'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: adventurer-hud-${{ github.sha }}
           path: |
@@ -94,7 +91,7 @@ jobs:
 
       - name: Upload build artifact without release metadata
         if: steps.shared-build.outcome == 'skipped'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: adventurer-hud-${{ github.sha }}
           path: |
