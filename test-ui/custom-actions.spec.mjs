@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { customNpcFixture } from "../tests/helpers/custom-npcs.mjs";
 import { createItemPreview } from "../scripts/hud/items/item-preview.js";
+import { loadHudModules } from "./module-fixture.mjs";
 
 const manifest = JSON.parse(
   await readFile(new URL("../module.json", import.meta.url), "utf8")
@@ -145,6 +146,25 @@ for (const [name, type, count] of [
   });
 }
 
+/**
+ * createItemPreview is injected through toString(), so its imports and the
+ * Foundry global must exist on the page: load the real escape-layer module
+ * and stub the HTML sanitizer.
+ */
+async function injectItemPreview(page) {
+  await loadHudModules(page, {
+    "hud/escape-layers.js": [
+      "closeEscapeLayer",
+      "handleEscapeLayer",
+      "openEscapeLayer"
+    ]
+  });
+  await page.evaluate(() => {
+    window.foundry = { utils: { cleanHTML: html => html } };
+  });
+  await page.addScriptTag({ content: createItemPreview.toString() });
+}
+
 async function previewPage(
   page,
   { theme = "dark", width = 320, enabled = true, slow = false } = {}
@@ -153,7 +173,7 @@ async function previewPage(
   await page.setContent(
     `<style>${css}</style><main class="ws-rolls-dialog ws-theme-${theme}" style="width:${width}px;margin:8px;overflow:hidden"><div class="ws-shell"><section class="ws-view"><div data-description-item-id="a"><button type="button">Read trait</button></div></section></div></main>`
   );
-  await page.addScriptTag({ content: createItemPreview.toString() });
+  await injectItemPreview(page);
   await page.evaluate(
     ({ enabled, slow }) => {
       window.automatic = enabled;
@@ -315,7 +335,7 @@ test("unavailable native actions remain readable from the keyboard", async ({
   await page.setContent(
     `<style>${css}</style><main class="ws-rolls-dialog ws-theme-dark" style="width:320px"><div class="ws-shell"><section class="ws-view">${f.renderer.combatActions()}</section></div></main>`
   );
-  await page.addScriptTag({ content: createItemPreview.toString() });
+  await injectItemPreview(page);
   await page.evaluate(
     ({ id, name }) => {
       const item = { id, name };

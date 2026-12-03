@@ -13,13 +13,6 @@ export const PLAYER_DEFAULT_RATIO = 0.48;
 export const PLAYER_MIN_RESIZED_INFO = 210;
 export const PLAYER_MAX_INFO = 400;
 
-const dividerLabel = view => {
-  if (view?.dataset.dividerLabel) return view.dataset.dividerLabel;
-  const key = "ADVENTURER_HUD.Labels.ResizeColumns";
-  const label = globalThis.game?.i18n?.localize?.(key);
-  return label && label !== key ? label : "";
-};
-
 export function applyPlayerLayout(view, columns) {
   view?.classList.toggle("ws-player-columns", columns);
   const inspiration = view?.querySelector(".ws-inspiration");
@@ -60,7 +53,15 @@ export function applyPlayerLayout(view, columns) {
     divider.tabIndex = -1;
     divider.setAttribute("role", "separator");
     divider.setAttribute("aria-orientation", "vertical");
-    divider.setAttribute("aria-label", dividerLabel(view));
+    // Keep this inline: UI tests inject applyPlayerLayout via toString(), so
+    // the function must not depend on module-level helpers.
+    const key = "ADVENTURER_HUD.Labels.ResizeColumns";
+    const localized = globalThis.game?.i18n?.localize?.(key);
+    divider.setAttribute(
+      "aria-label",
+      view.dataset.dividerLabel ||
+        (localized && localized !== key ? localized : "")
+    );
     view.append(divider);
   }
   const initiative = view?.querySelector(".ws-header-initiative");
