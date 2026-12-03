@@ -17,10 +17,7 @@ import {
   synchronizeHudTypography,
   watchHudTheme
 } from "../theme.js";
-import {
-  effectiveAnimationSettings,
-  watchReducedMotion
-} from "../animation-settings.js";
+import { watchReducedMotion } from "../animation-settings.js";
 import { createItemPreview } from "../items/item-preview.js";
 import { watchPlayerLayout } from "./responsive-layout.js";
 import { bindGmColumnDividers } from "./gm-column-dividers.js";
@@ -29,6 +26,10 @@ import { synchronizeHudLayout } from "./hud-layout.js";
 import { bindHudLayoutDrag } from "./hud-layout-interactions.js";
 import { bindHudAxisResize } from "./axis-resize.js";
 import { bindRatMemory } from "../rat-memory.js";
+import { createHudEffects } from "./hud-effects.js";
+import { bindHudDiceTray } from "./dice-tray-binding.js";
+
+export { bindHudDiceTray };
 
 export async function activateHudWindow({
   actor,
@@ -78,64 +79,11 @@ export async function activateHudWindow({
   let memory = null;
   let itemPreview = null;
   let actorDrop = null;
-  let effectsMaster = Boolean(visualEffectsEnabled);
-  let reducedMotion = false;
-  const animationPreferences = {
-    hpAnimation: getSetting(SETTINGS.hpAnimation),
-    turnAnimation: getSetting(SETTINGS.turnAnimation)
-  };
-  let animations = effectiveAnimationSettings({
-    ...animationPreferences,
-    showVisualEffects: effectsMaster
+  const effects = createHudEffects({
+    app,
+    visualEffectsEnabled,
+    isDisposed: () => disposed
   });
-  let effectsEnabled = animations.enabled;
-  let effectsElement = app.element;
-  let hpFeedbackTimer = null;
-  let flashTimer = null;
-  let initiativeFeedbackTimer = null;
-  let initiativeFrame = null;
-  let turnGlowTimer = null;
-
-  const clearEffects = () => {
-    clearTimeout(hpFeedbackTimer);
-    clearTimeout(flashTimer);
-    clearTimeout(initiativeFeedbackTimer);
-    if (initiativeFrame != null) cancelAnimationFrame(initiativeFrame);
-    initiativeFrame = null;
-    clearTimeout(turnGlowTimer);
-    hpFeedbackTimer = null;
-    effectsElement?.removeAttribute("data-hp-feedback");
-    flashTimer = null;
-    initiativeFeedbackTimer = null;
-    turnGlowTimer = null;
-    effectsElement?.classList.remove(
-      "ws-heal-flash",
-      "ws-damage-flash",
-      "ws-initiative-flash",
-      "ws-initiative-rolled",
-      "ws-turn-arrival",
-      "ws-hp-feedback"
-    );
-  };
-
-  const syncEffects = () => {
-    animations = effectiveAnimationSettings(
-      { ...animationPreferences, showVisualEffects: effectsMaster },
-      reducedMotion
-    );
-    effectsEnabled = animations.enabled;
-    clearEffects();
-    app.clearDiceTrayEffect?.();
-    app.element.dataset.hpAnimation = animations.hp;
-    app.element.dataset.turnAnimation = animations.turn;
-    if (effectsEnabled) {
-      app.element.classList.remove("ws-effects-disabled");
-    } else {
-      app.element.classList.add("ws-effects-disabled");
-      clearEffects();
-      app.clearDiceTrayEffect?.();
-    }
-  };
 
   const syncPalette = (theme = getSetting(SETTINGS.theme)) =>
     synchronizeHudPalette(app.element, {
@@ -217,14 +165,9 @@ export async function activateHudWindow({
       app.updatePinControl();
       app.syncHudLayout?.();
     }
-    if (key === SETTINGS.showVisualEffects) {
-      effectsMaster = Boolean(value);
-      syncEffects();
-    }
-    if ([SETTINGS.hpAnimation, SETTINGS.turnAnimation].includes(key)) {
-      animationPreferences[key] = value;
-      syncEffects();
-    }
+    if (key === SETTINGS.showVisualEffects) effects.setMaster(value);
+    if ([SETTINGS.hpAnimation, SETTINGS.turnAnimation].includes(key))
+      effects.setPreference(key, value);
   };
 
   app.refreshFromSettings = () => {
@@ -247,7 +190,7 @@ export async function activateHudWindow({
     t,
     isActive: () => !disposed && app.rendered && !app.hudStowed
   });
-  effectsElement = app.element;
+  effects.setElement(app.element);
   for (const name of Array.from(app.element.classList)) {
     if (name.startsWith("ws-font-")) app.element.classList.remove(name);
   }
@@ -320,10 +263,7 @@ export async function activateHudWindow({
   );
   const unwatchMotion = watchReducedMotion(
     app.element.ownerDocument?.defaultView ?? globalThis.window,
-    value => {
-      reducedMotion = value;
-      syncEffects();
-    }
+    value => effects.setReducedMotion(value)
   );
 
   const sessionElement = app.element;
@@ -440,70 +380,6 @@ export async function activateHudWindow({
     });
   app.storeHudPosition = storePosition;
 
-  const flash = className => {
-    if (
-      !effectsEnabled ||
-      disposed ||
-      (turnGlowTimer && className === "ws-initiative-flash")
-    )
-      return;
-    clearTimeout(flashTimer);
-    app.element.classList.remove(
-      "ws-heal-flash",
-      "ws-damage-flash",
-      "ws-initiative-flash"
-    );
-    void app.element.offsetWidth;
-    app.element.classList.add(className);
-    flashTimer = setTimeout(() => {
-      app.element?.classList.remove(className);
-      flashTimer = null;
-    }, 1450);
-  };
-
-  const showHpFeedback = change => {
-    if (animations.hp === "off" || disposed) return;
-    const style = app.element.style;
-    style.setProperty(
-      "--ws-hp-delta",
-      `"${change.delta > 0 ? "+" : "−"}${Math.abs(change.delta)}"`
-    );
-    for (const [name, widths] of [
-      ["old", change.previousWidths],
-      ["new", change.nextWidths]
-    ]) {
-      style.setProperty(`--ws-hp-${name}-normal`, `${widths.normal}%`);
-      style.setProperty(`--ws-hp-${name}-temp`, `${widths.temp}%`);
-    }
-    app.element.dataset.hpFeedback = change.kind;
-    app.element.classList.remove("ws-hp-feedback");
-    void app.element.offsetWidth;
-    app.element.classList.add("ws-hp-feedback");
-    clearTimeout(hpFeedbackTimer);
-    hpFeedbackTimer = setTimeout(() => {
-      app.element.classList.remove("ws-hp-feedback");
-      app.element.removeAttribute("data-hp-feedback");
-      hpFeedbackTimer = null;
-    }, 1200);
-  };
-
-  const showTurnGlow = () => {
-    if (animations.turn === "off" || disposed || !app.element) return;
-    if (app.element.classList.contains("ws-initiative-flash")) {
-      clearTimeout(flashTimer);
-      flashTimer = null;
-      app.element.classList.remove("ws-initiative-flash");
-    }
-    app.element.classList.remove("ws-turn-arrival");
-    void app.element.offsetWidth;
-    app.element.classList.add("ws-turn-arrival");
-    clearTimeout(turnGlowTimer);
-    turnGlowTimer = setTimeout(() => {
-      app.element?.classList.remove("ws-turn-arrival");
-      turnGlowTimer = null;
-    }, 1500);
-  };
-
   const unsubscribeDocuments = subscribeHudDocuments({
     actor,
     isActorCurrent,
@@ -514,30 +390,10 @@ export async function activateHudWindow({
     isCurrentCombatant,
     isPlayersTurn,
     getTurnKey,
-    onTurnStart: showTurnGlow,
-    onInitiativeRequest: () => flash("ws-initiative-flash"),
-    onInitiativeRolled: () => {
-      if (!effectsEnabled) return;
-      if (initiativeFrame != null) cancelAnimationFrame(initiativeFrame);
-      initiativeFrame = requestAnimationFrame(() => {
-        initiativeFrame = null;
-        if (disposed || !app.rendered || !effectsEnabled) return;
-        app.element.classList.remove("ws-initiative-rolled");
-        void app.element.offsetWidth;
-        app.element.classList.add("ws-initiative-rolled");
-        clearTimeout(initiativeFeedbackTimer);
-        initiativeFeedbackTimer = setTimeout(() => {
-          app.element.classList.remove("ws-initiative-rolled");
-          initiativeFeedbackTimer = null;
-        }, 1500);
-      });
-    },
-    onHpChange: change => {
-      if (animations.hp === "off") return;
-      if (animations.hp === "full")
-        flash(change.kind === "heal" ? "ws-heal-flash" : "ws-damage-flash");
-      showHpFeedback(change);
-    },
+    onTurnStart: effects.turnGlow,
+    onInitiativeRequest: () => effects.flash("ws-initiative-flash"),
+    onInitiativeRolled: effects.initiativeRolled,
+    onHpChange: effects.hpChange,
     onToolsChange,
     onItemLayoutChange,
     onStatusChange,
@@ -567,10 +423,10 @@ export async function activateHudWindow({
     );
     sessionElement.classList.remove("ws-actor-turn");
     onDispose?.();
-    effectsEnabled = false;
+    effects.disable();
     refreshScheduler.cancel();
     unsubscribeDocuments();
-    clearEffects();
+    effects.clear();
     sessionElement.removeEventListener?.("input", onInput);
     sessionElement.removeEventListener?.("change", onChange);
     sessionElement.removeEventListener?.("dblclick", onDoubleClick);
@@ -606,56 +462,4 @@ export async function activateHudWindow({
       },
       { once: true }
     );
-}
-
-// Optional tray code is needed only when its player-toolbar button is opened.
-export function bindHudDiceTray({
-  app,
-  actor,
-  t,
-  isActive,
-  load = () => import("../dice-tray.js")
-}) {
-  const root = app.element;
-  let disposed = false,
-    loading = null,
-    unbind = null;
-  const current = () => !disposed && app.element === root && isActive();
-  const open = event => {
-    const button = event.target?.closest?.('[data-dice-tray="toggle"]');
-    if (
-      !button ||
-      !root.contains(button) ||
-      !current() ||
-      !(globalThis.game?.user?.isGM || actor?.isOwner)
-    )
-      return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    if (loading) return;
-    loading = Promise.resolve()
-      .then(load)
-      .then(({ bindDiceTray }) => {
-        if (
-          !current() ||
-          !(globalThis.game?.user?.isGM || actor?.isOwner) ||
-          !button.isConnected
-        )
-          return;
-        unbind = bindDiceTray({ app, actor, t, isActive: current });
-        root.removeEventListener("click", open, true);
-        button.click();
-      })
-      .catch(error => reportFailure("hud.dice-tray.load", error))
-      .finally(() => {
-        loading = null;
-      });
-  };
-  root.addEventListener("click", open, true);
-  return () => {
-    if (disposed) return;
-    disposed = true;
-    root.removeEventListener("click", open, true);
-    unbind?.();
-  };
 }

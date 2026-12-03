@@ -38,12 +38,59 @@ export async function flushPanelPreferences() {
   } while (pending !== writeQueue);
 }
 
+const WORLD_ACTOR_KEY = /^Actor\.([^.]+)$/;
+const SCENE_TOKEN_KEY = /^Scene\.([^.]+)\.Token\.([^.]+)(?:\.Actor\.[^.]+)?$/;
+
+/**
+ * Whether the document behind a panel-state key still exists in this world.
+ * Only keys that are plainly resolvable (world Actors and scene Tokens) can be
+ * reported missing; shared layouts, companion keys, compendium documents and
+ * anything else are kept, as is everything while the world collections are
+ * unavailable.
+ * @param {string} key
+ */
+export function panelStateTargetExists(key) {
+  const game = /** @type {any} */ (globalThis).game;
+  const actor = WORLD_ACTOR_KEY.exec(key);
+  if (actor) return !game?.actors?.get || Boolean(game.actors.get(actor[1]));
+  const token = SCENE_TOKEN_KEY.exec(
+    key.startsWith("gm:") ? key.slice(3) : key
+  );
+  if (token) {
+    if (!game?.scenes?.get) return true;
+    const scene = game.scenes.get(token[1]);
+    return Boolean(scene?.tokens?.get?.(token[2]));
+  }
+  return true;
+}
+
+/**
+ * Drop stored panel states of deleted actors/tokens. Runs inside the queued
+ * write against the freshly merged store, so a concurrent save is never lost.
+ * @param {Record<string, any>} states
+ * @param {Iterable<string>} keep keys that must survive
+ * @param {(key: string) => boolean} exists
+ */
+export function prunePanelStates(
+  states,
+  keep,
+  exists = panelStateTargetExists
+) {
+  const protectedKeys = new Set(keep);
+  /** @type {Record<string, any>} */
+  const next = {};
+  for (const [key, value] of Object.entries(states ?? {}))
+    if (protectedKeys.has(key) || exists(key)) next[key] = value;
+  return next;
+}
+
 export function createPanelPreferences({
   actorUuid,
   tokenUuid,
   gmActive,
   readSetting = getSetting,
-  writeSetting = setSetting
+  writeSetting = setSetting,
+  targetExists = panelStateTargetExists
 }) {
   const key = gmActive ? `gm:${tokenUuid ?? "preparation"}` : actorUuid;
   const sharedKey = gmActive
@@ -103,7 +150,7 @@ export function createPanelPreferences({
             ? undefined
             : (() => {
                 const latest = readSetting(SETTINGS.panelStates) ?? {};
-                return writeSetting(SETTINGS.panelStates, {
+                const merged = {
                   ...latest,
                   [key]: gmActive
                     ? { ...snapshot, hudLayouts: latest[key]?.hudLayouts ?? {} }
@@ -123,7 +170,15 @@ export function createPanelPreferences({
                         }
                       }
                     : {})
-                });
+                };
+                return writeSetting(
+                  SETTINGS.panelStates,
+                  prunePanelStates(
+                    merged,
+                    [key, ...(sharedKey ? [sharedKey] : [])],
+                    targetExists
+                  )
+                );
               })()
         );
       writeQueue = pending.then(

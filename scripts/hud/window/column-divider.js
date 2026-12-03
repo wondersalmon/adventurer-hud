@@ -1,3 +1,19 @@
+/**
+ * Keeps a role="separator" splitter's values consistent: now/min/max are
+ * percentages of the container and now is always inside [min, max].
+ * @param {Element | null | undefined} handle
+ * @param {{now: number, min: number, max: number}} values
+ */
+export function setDividerValues(handle, { now, min, max }) {
+  if (!handle) return;
+  const low = Math.max(0, Math.min(100, Math.round(min)));
+  const high = Math.max(low, Math.min(100, Math.round(max)));
+  const value = Math.max(low, Math.min(high, Math.round(now)));
+  handle.setAttribute("aria-valuemin", String(low));
+  handle.setAttribute("aria-valuemax", String(high));
+  handle.setAttribute("aria-valuenow", String(value));
+}
+
 export function bindPlayerDivider(
   root,
   {
@@ -33,9 +49,11 @@ export function bindPlayerDivider(
     );
     const value = Math.max(bounds.min, Math.min(bounds.max, left / width));
     view.style.setProperty(widthProperty, `${left}px`);
-    view
-      .querySelector(handleSelector)
-      ?.setAttribute("aria-valuenow", String(Math.round(value * 100)));
+    setDividerValues(view.querySelector(handleSelector), {
+      now: value * 100,
+      min: (bounds.left / width) * 100,
+      max: Math.min(bounds.max, (width - bounds.right) / width) * 100
+    });
     return value;
   };
   const move = event => {

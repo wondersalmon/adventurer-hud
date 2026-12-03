@@ -28,23 +28,12 @@ export function undoHudLayout(root, state) {
     return false;
   restoreHudLayoutSnapshot(state);
   // Rebuild from the saved snapshot even if the renderer's markup did not change.
-  for (const home of root.querySelectorAll("[data-hud-home-slot]")) {
-    const key = home.getAttribute("data-hud-home-slot");
-    const node = [...root.querySelectorAll("[data-hud-block]")].find(
-      node => node.getAttribute("data-hud-block") === key
-    );
+  const { blocks, homes } = indexLayoutDom(root);
+  for (const [key, home] of homes) {
+    const node = blocks.get(key);
     if (node) home.after(node);
   }
   return true;
-}
-
-/** @param {HTMLElement} root @param {HTMLElement} node @param {string} key */
-function rememberBlockHome(root, node, key) {
-  if (root.querySelector(`[data-hud-home-slot="${key}"]`)) return;
-  const home = root.ownerDocument.createElement("span");
-  home.setAttribute("data-hud-home-slot", key);
-  home.hidden = true;
-  node.before(home);
 }
 
 /** @param {string} key @param {(key:string)=>string} t */
@@ -119,23 +108,31 @@ function updateEditorControls(current, next) {
   for (const node of previous.values()) node.remove();
 }
 
-/** @param {HTMLElement} root @param {import('../../../types/hud.js').HudState} state @param {(key:string)=>string} t */
-export function synchronizeHudLayout(root, state, t) {
-  const focused = /** @type {HTMLElement|null} */ (
-    root.ownerDocument.activeElement
-  );
-  const restoreFocus = () => {
-    if (
-      focused?.isConnected &&
-      root.contains(focused) &&
-      root.ownerDocument.activeElement !== focused &&
-      !focused.closest(".ws-hud-block-hidden")
-    )
-      focused.focus({ preventScroll: true });
-  };
-  const view = root.querySelector(
-    ".ws-player-layout, .ws-gm-body, .ws-gm-preparation"
-  );
+/** One DOM scan of blocks and home slots, kept current as blocks register.
+ * Lookups follow document order like querySelector did.
+ * @param {HTMLElement} root
+ */
+function indexLayoutDom(root) {
+  /** @type {Map<string, HTMLElement>} */
+  const blocks = new Map();
+  /** @type {Map<string, Element>} */
+  const homes = new Map();
+  for (const node of root.querySelectorAll("[data-hud-block]")) {
+    const key = node.getAttribute("data-hud-block");
+    if (key && !blocks.has(key))
+      blocks.set(key, /** @type {HTMLElement} */ (node));
+  }
+  for (const home of root.querySelectorAll("[data-hud-home-slot]")) {
+    const key = home.getAttribute("data-hud-home-slot");
+    if (key && !homes.has(key)) homes.set(key, home);
+  }
+  return { blocks, homes };
+}
+
+/** Header badge and editing class; independent of the layout model.
+ * @param {HTMLElement} root @param {import('../../../types/hud.js').HudState} state @param {(key:string)=>string} t
+ */
+function syncEditingChrome(root, state, t) {
   root.classList.toggle("ws-hud-editing", Boolean(state.hudEditing));
   const header = root.querySelector(".window-header");
   let badge = header?.querySelector(".ws-hud-edit-badge");
@@ -148,14 +145,76 @@ export function synchronizeHudLayout(root, state, t) {
     }
     badge.textContent = t("HudLayout.Editing");
   }
-  const oldMenu = root.querySelector(".ws-hud-layout-menu");
-  const oldControls = /** @type {HTMLElement|null} */ (
-    root.querySelector(".ws-hud-layout-controls")
+}
+
+/** @param {HTMLElement} root */
+function createFocusRestorer(root) {
+  const focused = /** @type {HTMLElement|null} */ (
+    root.ownerDocument.activeElement
   );
-  if (!view) {
-    oldControls?.remove();
-    return;
+  return () => {
+    if (
+      focused?.isConnected &&
+      root.contains(focused) &&
+      root.ownerDocument.activeElement !== focused &&
+      !focused.closest(".ws-hud-block-hidden")
+    )
+      focused.focus({ preventScroll: true });
+  };
+}
+
+/**
+ * Model: which block keys are hidden for this mode. Pure; reads no DOM.
+ * @param {import('../../../types/hud.js').HudState} state
+ * @param {string} mode
+ * @param {string[]} sectionKeys exploration/combat section keys
+ * @param {boolean} hasSections
+ */
+function computeHiddenBlocks(state, mode, sectionKeys, hasSections) {
+  const hidden = new Set(
+    ["info", "actions", "extra", "footer", "tabs"].flatMap(
+      lane => state.hudLayouts[`${mode}:${lane}`]?.hidden ?? []
+    )
+  );
+  if (hidden.has("currency")) hidden.add("weight");
+  for (const key of ["search", "hints"])
+    if (hudElementHidden(state, key)) hidden.add(key);
+  if (hasSections && hidden.has("actions")) {
+    hidden.delete("actions");
+    for (const key of sectionKeys) hidden.add(key);
   }
+  // Mode navigation stays available at the top, including with legacy layouts.
+  hidden.delete("modes");
+  return hidden;
+}
+
+/** @typedef {{
+ *   root: HTMLElement, view: HTMLElement, mode: string, preparation: boolean,
+ *   lanes: (HTMLElement|null)[], laneNames: string[], extraLane: Element|null,
+ *   playerFooter: HTMLElement|null, nodes: Map<string, HTMLElement>,
+ *   blocks: Map<string, HTMLElement>, homes: Map<string, Element>,
+ *   sections: {exploration: Element[], combat: Element[]}
+ * }} LayoutScan */
+
+/** Register a block node and its home slot, keeping the DOM index current.
+ * @param {LayoutScan} scan @param {string} key @param {HTMLElement} node
+ */
+function registerBlock(scan, key, node) {
+  scan.nodes.set(key, node);
+  scan.blocks.set(key, node);
+  if (scan.homes.has(key)) return;
+  const home = scan.root.ownerDocument.createElement("span");
+  home.setAttribute("data-hud-home-slot", key);
+  home.hidden = true;
+  node.before(home);
+  scan.homes.set(key, home);
+}
+
+/** Phase 1: read the DOM once and mark every movable block.
+ * @param {HTMLElement} root @param {HTMLElement} view @param {import('../../../types/hud.js').HudState} state @param {(key:string)=>string} t
+ * @returns {LayoutScan | null}
+ */
+function scanHudLayout(root, view, state, t) {
   const preparation = view.classList.contains("ws-gm-preparation");
   const mode = preparation
     ? "preparation"
@@ -163,19 +222,18 @@ export function synchronizeHudLayout(root, state, t) {
       ? "combat"
       : "regular";
   view.setAttribute("data-hud-layout-mode", mode);
-  if (!preparation)
-    synchronizeExtraColumn(/** @type {HTMLElement} */ (view), state, mode, t);
-  const lanes = [
+  if (!preparation) synchronizeExtraColumn(view, state, mode, t);
+  const lanes = /** @type {(HTMLElement|null)[]} */ ([
     view.querySelector(
       ".ws-player-info, .ws-gm-info, .ws-gm-preparation-controls"
     ),
     view.querySelector(
       ".ws-player-actions, .ws-gm-action-column, .ws-gm-preparation-rosters"
     )
-  ];
-  if (!lanes[0] || !lanes[1]) return;
+  ]);
+  if (!lanes[0] || !lanes[1]) return null;
   const extraLane = view.querySelector('[data-hud-lane="extra"]');
-  if (extraLane) lanes.push(extraLane);
+  if (extraLane) lanes.push(/** @type {HTMLElement} */ (extraLane));
   const laneNames = extraLane
     ? ["info", "actions", "extra"]
     : ["info", "actions"];
@@ -189,18 +247,26 @@ export function synchronizeHudLayout(root, state, t) {
   lanes.forEach((lane, index) =>
     lane?.setAttribute("data-hud-lane", laneNames[index])
   );
-  /** @type {Map<string, HTMLElement>} */
-  const nodes = new Map();
-  const combatSections = [
-    ...view.querySelectorAll(".ws-combat-category-section")
-  ];
+  const combat = [...view.querySelectorAll(".ws-combat-category-section")];
   const exploration = [
     ...view.querySelectorAll(".ws-exploration-section"),
-    ...combatSections
+    ...combat
   ];
-  const tabPreference = state.hudLayouts[`${mode}:tabs`] ?? {
-    order: [],
-    hidden: []
+  const { blocks, homes } = indexLayoutDom(root);
+  /** @type {LayoutScan} */
+  const scan = {
+    root,
+    view,
+    mode,
+    preparation,
+    lanes,
+    laneNames,
+    extraLane,
+    playerFooter,
+    nodes: new Map(),
+    blocks,
+    homes,
+    sections: { exploration, combat }
   };
   for (const section of exploration) {
     const control = section.querySelector("[data-view], [data-category]");
@@ -210,9 +276,22 @@ export function synchronizeHudLayout(root, state, t) {
     node.dataset.hudBlock = key;
     node.dataset.hudLabel =
       control.querySelector(".ws-nav-main, span")?.textContent?.trim() ?? key;
-    nodes.set(key, node);
-    rememberBlockHome(root, node, key);
+    registerBlock(scan, key, node);
   }
+  return scan;
+}
+
+/** Phase 2: apply saved lane placement and register the fixed HUD blocks.
+ * @param {LayoutScan} scan @param {import('../../../types/hud.js').HudState} state @param {(key:string)=>string} t
+ */
+function placeLayoutBlocks(scan, state, t) {
+  const { mode, lanes, laneNames, nodes, homes, blocks, view } = scan;
+  const combatSections = scan.sections.combat;
+  const exploration = scan.sections.exploration;
+  const tabPreference = state.hudLayouts[`${mode}:tabs`] ?? {
+    order: [],
+    hidden: []
+  };
   // Interpret the released grouped layout without rewriting saved preferences.
   const sectionKeys = [...nodes.keys()];
   const explicitlyPlaced = new Set(
@@ -239,8 +318,7 @@ export function synchronizeHudLayout(root, state, t) {
   for (const [key, selector, label] of HUD_LAYOUT_BLOCKS) {
     if (key === "actions" && combatSections.length) continue;
     const node = /** @type {HTMLElement|null} */ (
-      root.querySelector(`[data-hud-block="${key}"]`) ??
-        root.querySelector(selector)
+      blocks.get(key) ?? scan.root.querySelector(selector)
     );
     if (!node) continue;
     if (
@@ -249,12 +327,13 @@ export function synchronizeHudLayout(root, state, t) {
     ) {
       const customized = laneNames.some(lane => laneOrder(lane).includes(key));
       if (state.hudEditing || customized) {
-        let home = root.querySelector(`[data-hud-home-slot="${key}"]`);
+        let home = homes.get(key);
         if (!home) {
-          home = root.ownerDocument.createElement("span");
+          home = scan.root.ownerDocument.createElement("span");
           home.setAttribute("data-hud-home-slot", key);
           home.setAttribute("hidden", "");
           node.before(home);
+          homes.set(key, home);
         }
         if (key === "rests") {
           const health = nodes.get("hp");
@@ -269,7 +348,7 @@ export function synchronizeHudLayout(root, state, t) {
       !state.hudEditing &&
       !laneNames.some(lane => laneOrder(lane).includes(key))
     )
-      root.querySelector(`[data-hud-home-slot="${key}"]`)?.after(node);
+      homes.get(key)?.after(node);
     // Only whole blocks are movable; nested native controls keep their structure.
     const lane = lanes.indexOf(node.parentElement);
     const footer = node.parentElement?.classList.contains("ws-footer-effects");
@@ -297,15 +376,14 @@ export function synchronizeHudLayout(root, state, t) {
           : lane
             ? "actions"
             : "info";
-    nodes.set(key, node);
-    rememberBlockHome(root, node, key);
+    registerBlock(scan, key, node);
   }
   // Responsive default homes follow the native columns, independent of saved placement.
   if (view.classList.contains("ws-player-layout")) {
     const wide = view.classList.contains("ws-player-columns");
     const lane = lanes[wide ? 1 : 0];
     for (const key of ["favorites", "companions"]) {
-      const home = root.querySelector(`[data-hud-home-slot="${key}"]`);
+      const home = homes.get(key);
       if (!home || !lane || home.parentElement === lane) continue;
       const anchor =
         key === "favorites"
@@ -313,7 +391,7 @@ export function synchronizeHudLayout(root, state, t) {
             ? null
             : (nodes.get("effects") ?? nodes.get("hp"))
           : wide
-            ? root.querySelector('[data-hud-home-slot="favorites"]')
+            ? (homes.get("favorites") ?? null)
             : nodes.get("abilities");
       if (anchor?.parentElement === lane) anchor.after(home);
       else lane.prepend(home);
@@ -321,8 +399,7 @@ export function synchronizeHudLayout(root, state, t) {
   }
   for (const [index, lane] of lanes.entries()) {
     if (!lane) continue;
-    const name = laneNames[index];
-    const order = laneOrder(name);
+    const order = laneOrder(laneNames[index]);
     /** @type {HTMLElement|null} */
     let anchor = null;
     for (const key of [...order].reverse()) {
@@ -336,7 +413,7 @@ export function synchronizeHudLayout(root, state, t) {
       anchor = node;
     }
   }
-  for (const button of root.querySelectorAll(
+  for (const button of scan.root.querySelectorAll(
     ".ws-combat-filters [data-category]"
   )) {
     const key = `tab:${button.getAttribute("data-category") ?? button.getAttribute("data-view")}`;
@@ -346,7 +423,7 @@ export function synchronizeHudLayout(root, state, t) {
       !node.classList.contains("ws-combat-category-section") &&
       !node.classList.contains("ws-hud-tab")
     ) {
-      node = root.ownerDocument.createElement("div");
+      node = scan.root.ownerDocument.createElement("div");
       node.className = "ws-hud-tab";
       button.before(node);
       node.append(button);
@@ -356,8 +433,7 @@ export function synchronizeHudLayout(root, state, t) {
       button.querySelector(".ws-nav-main, span")?.textContent?.trim() ??
       button.textContent?.trim() ??
       key;
-    nodes.set(key, node);
-    rememberBlockHome(root, node, key);
+    registerBlock(scan, key, node);
   }
   const hints = nodes.get("hints");
   const hintsPlaced = laneNames.some(name =>
@@ -365,6 +441,7 @@ export function synchronizeHudLayout(root, state, t) {
   );
   if (hints && lanes[0] && !hintsPlaced) lanes[0].append(hints);
   // Keep the default footer slot until End turn is explicitly placed.
+  const playerFooter = scan.playerFooter;
   const turnSlot = playerFooter?.querySelector(":scope > .ws-footer-turn");
   const turnPlaced = laneNames.some(name =>
     state.hudLayouts[`${mode}:${name}`]?.order.includes("end-turn")
@@ -387,35 +464,50 @@ export function synchronizeHudLayout(root, state, t) {
       node.parentElement?.append(node);
     tabAnchor = node;
   }
-  const hidden = new Set(
-    ["info", "actions", "extra", "footer", "tabs"].flatMap(
-      lane => state.hudLayouts[`${mode}:${lane}`]?.hidden ?? []
-    )
-  );
-  if (hidden.has("currency")) hidden.add("weight");
-  for (const key of ["search", "hints"])
-    if (hudElementHidden(state, key)) hidden.add(key);
-  if (exploration.length && hidden.has("actions")) {
-    hidden.delete("actions");
-    for (const key of sectionKeys) hidden.add(key);
-  }
-  // Mode navigation stays available at the top, including with legacy layouts.
-  hidden.delete("modes");
-  /** @param {string} action @param {string} icon @param {string} label @param {HTMLElement} node */
-  const button = (action, icon, label, node) => {
-    const control = root.ownerDocument.createElement("button");
-    control.type = "button";
-    control.className = "ws-button";
-    control.dataset.action = action;
-    control.dataset.hudKey = node.dataset.hudBlock ?? "";
-    control.title = t(label);
-    control.setAttribute("aria-label", `${t(label)}: ${node.dataset.hudLabel}`);
-    const glyph = root.ownerDocument.createElement("i");
-    glyph.className = `fa-solid ${icon}`;
-    glyph.setAttribute("aria-hidden", "true");
-    control.append(glyph);
-    return control;
-  };
+  return sectionKeys;
+}
+
+/** @param {LayoutScan} scan @param {string} action @param {string} icon @param {string} label @param {HTMLElement} node @param {(key:string)=>string} t */
+function layoutButton(scan, action, icon, label, node, t) {
+  const document = scan.root.ownerDocument;
+  const control = document.createElement("button");
+  control.type = "button";
+  control.className = "ws-button";
+  control.dataset.action = action;
+  control.dataset.hudKey = node.dataset.hudBlock ?? "";
+  control.title = t(label);
+  control.setAttribute("aria-label", `${t(label)}: ${node.dataset.hudLabel}`);
+  const glyph = document.createElement("i");
+  glyph.className = `fa-solid ${icon}`;
+  glyph.setAttribute("aria-hidden", "true");
+  control.append(glyph);
+  return control;
+}
+
+/** Phase 3: hidden classes and per-block editor toolbars. Toolbars are rebuilt
+ * only when their signature (label, position, translations) changed.
+ * @param {LayoutScan} scan @param {import('../../../types/hud.js').HudState} state @param {Set<string>} hidden @param {(key:string)=>string} t
+ */
+function applyBlockVisibilityAndTools(scan, state, hidden, t) {
+  const { root, lanes, nodes } = scan;
+  const document = root.ownerDocument;
+  const toolLabels = [
+    "ItemLayout.Drag",
+    "ItemLayout.Top",
+    "ItemLayout.Up",
+    "ItemLayout.Down",
+    "ItemLayout.Bottom",
+    "HudLayout.ColumnLeft",
+    "HudLayout.ColumnRight",
+    "ItemLayout.Hide",
+    "HudLayout.ResetBlock"
+  ].map(t);
+  const button = (
+    /** @type {string} */ action,
+    /** @type {string} */ icon,
+    /** @type {string} */ label,
+    /** @type {HTMLElement} */ node
+  ) => layoutButton(scan, action, icon, label, node, t);
   for (const [key, node] of nodes) {
     node.classList.toggle("ws-hud-block-hidden", hidden.has(key));
     const previousTools = /** @type {HTMLElement|null} */ (
@@ -438,20 +530,10 @@ export function synchronizeHudLayout(root, state, t) {
       lanes.length,
       index,
       peers.length,
-      [
-        "ItemLayout.Drag",
-        "ItemLayout.Top",
-        "ItemLayout.Up",
-        "ItemLayout.Down",
-        "ItemLayout.Bottom",
-        "HudLayout.ColumnLeft",
-        "HudLayout.ColumnRight",
-        "ItemLayout.Hide",
-        "HudLayout.ResetBlock"
-      ].map(t)
+      toolLabels
     ]);
     if (previousTools?.dataset.editorSignature === signature) continue;
-    const tools = root.ownerDocument.createElement("div");
+    const tools = document.createElement("div");
     tools.className = "ws-hud-block-tools";
     tools.dataset.editorSignature = signature;
     const grip = button(
@@ -462,18 +544,14 @@ export function synchronizeHudLayout(root, state, t) {
     );
     grip.classList.add("ws-hud-block-grip");
     grip.draggable = true;
-    if (
+    const movable =
       node.parentElement?.hasAttribute("data-hud-lane") ||
-      key.startsWith("tab:")
-    )
-      tools.append(grip);
-    const title = root.ownerDocument.createElement("span");
+      key.startsWith("tab:");
+    if (movable) tools.append(grip);
+    const title = document.createElement("span");
     title.textContent = node.dataset.hudLabel ?? "";
     tools.append(title);
-    if (
-      node.parentElement?.hasAttribute("data-hud-lane") ||
-      key.startsWith("tab:")
-    ) {
+    if (movable) {
       for (const [direction, icon, label] of [
         ["top", "fa-angles-up", "ItemLayout.Top"],
         ["up", "fa-arrow-up", "ItemLayout.Up"],
@@ -515,6 +593,146 @@ export function synchronizeHudLayout(root, state, t) {
     if (previousTools) updateEditorControls(previousTools, tools);
     else node.prepend(tools);
   }
+}
+
+/** The editor menu (undo, reset, hidden blocks); rebuilt only when its
+ * signature changed.
+ * @param {LayoutScan} scan @param {import('../../../types/hud.js').HudState} state @param {Set<string>} hidden @param {HTMLElement|null} oldControls @param {Element|null} oldMenu @param {(key:string)=>string} t
+ */
+function syncLayoutControls(scan, state, hidden, oldControls, oldMenu, t) {
+  const { root, lanes, nodes, mode, preparation, extraLane } = scan;
+  const document = root.ownerDocument;
+  const controlsSignature = JSON.stringify([
+    mode,
+    Boolean(extraLane),
+    state.hudLayoutUndo?.mode === mode,
+    [...hidden].map(key => [
+      key,
+      nodes.get(key)?.dataset.hudLabel ?? blockLabel(key, t)
+    ]),
+    [
+      "HudLayout.HiddenBlocks",
+      "ItemLayout.Show",
+      "HudLayout.ResetBlock",
+      "HudLayout.Hint",
+      "HudLayout.Undo",
+      "HudLayout.RemoveColumn",
+      "HudLayout.AddColumn",
+      "HudLayout.ResetLayout",
+      "HudLayout.InventorySummary"
+    ].map(t)
+  ]);
+  if (oldControls?.dataset.editorSignature === controlsSignature) return;
+  const button = (
+    /** @type {string} */ action,
+    /** @type {string} */ icon,
+    /** @type {string} */ label,
+    /** @type {HTMLElement} */ node
+  ) => layoutButton(scan, action, icon, label, node, t);
+  const menu = document.createElement("details");
+  menu.className = "ws-hud-layout-menu";
+  menu.open = oldMenu?.hasAttribute("open") ?? false;
+  const summary = document.createElement("summary");
+  summary.textContent = `${t("HudLayout.HiddenBlocks")} · ${[...hidden].filter(key => key !== "weight" && key !== "currency").length}`;
+  menu.append(summary);
+  for (const key of hidden) {
+    if (key === "weight" || key === "currency") continue;
+    const node = nodes.get(key) ?? document.createElement("div");
+    if (!nodes.has(key)) {
+      node.dataset.hudBlock = key;
+      node.dataset.hudLabel = blockLabel(key, t);
+    }
+    const row = document.createElement("div");
+    row.className = "ws-hud-layout-restore";
+    const name = document.createElement("span");
+    name.textContent = node.dataset.hudLabel ?? "";
+    row.append(
+      name,
+      button("hudblockhide", "fa-eye", "ItemLayout.Show", node),
+      button(
+        "hudblockreset",
+        "fa-arrow-rotate-left",
+        "HudLayout.ResetBlock",
+        node
+      )
+    );
+    menu.append(row);
+  }
+  const hint = document.createElement("small");
+  hint.textContent = t("HudLayout.Hint");
+  menu.append(hint);
+  const controls = document.createElement("div");
+  controls.className = "ws-hud-layout-controls";
+  controls.dataset.editorSignature = controlsSignature;
+  const undo = document.createElement("button");
+  undo.type = "button";
+  undo.className = "ws-button ws-hud-layout-undo";
+  undo.dataset.action = "hudlayoutundo";
+  undo.textContent = t("HudLayout.Undo");
+  undo.disabled = !state.hudLayoutUndo || state.hudLayoutUndo.mode !== mode;
+  const extraControl = document.createElement("button");
+  extraControl.type = "button";
+  extraControl.className = "ws-button";
+  extraControl.dataset.action = "hudcolumnadd";
+  extraControl.textContent = t(
+    extraLane ? "HudLayout.RemoveColumn" : "HudLayout.AddColumn"
+  );
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.className = "ws-button";
+  reset.dataset.action = "hudlayoutreset";
+  reset.textContent = t("HudLayout.ResetLayout");
+  controls.append(undo, reset);
+  if (!preparation) controls.append(extraControl);
+  if (!preparation) {
+    const inventory = document.createElement("div");
+    inventory.dataset.hudBlock = "weight";
+    inventory.dataset.hudLabel = t("HudLayout.InventorySummary");
+    const row = document.createElement("div");
+    row.className = "ws-hud-layout-fixed";
+    const label = document.createElement("span");
+    label.textContent = inventory.dataset.hudLabel;
+    const toggle = button(
+      "hudblockhide",
+      hidden.has("weight") ? "fa-eye" : "fa-eye-slash",
+      hidden.has("weight") ? "ItemLayout.Show" : "ItemLayout.Hide",
+      inventory
+    );
+    toggle.setAttribute("aria-pressed", String(!hidden.has("weight")));
+    row.append(label, toggle);
+    controls.append(row);
+  }
+  controls.append(menu);
+  if (oldControls) updateEditorControls(oldControls, controls);
+  else lanes[0]?.prepend(controls);
+}
+
+/** @param {HTMLElement} root @param {import('../../../types/hud.js').HudState} state @param {(key:string)=>string} t */
+export function synchronizeHudLayout(root, state, t) {
+  const restoreFocus = createFocusRestorer(root);
+  const view = /** @type {HTMLElement|null} */ (
+    root.querySelector(".ws-player-layout, .ws-gm-body, .ws-gm-preparation")
+  );
+  syncEditingChrome(root, state, t);
+  const oldMenu = root.querySelector(".ws-hud-layout-menu");
+  const oldControls = /** @type {HTMLElement|null} */ (
+    root.querySelector(".ws-hud-layout-controls")
+  );
+  if (!view) {
+    oldControls?.remove();
+    return;
+  }
+  const scan = scanHudLayout(root, view, state, t);
+  if (!scan) return;
+  const sectionKeys = placeLayoutBlocks(scan, state, t);
+  const hidden = computeHiddenBlocks(
+    state,
+    scan.mode,
+    sectionKeys,
+    scan.sections.exploration.length > 0
+  );
+  applyBlockVisibilityAndTools(scan, state, hidden, t);
+  const { playerFooter, nodes, lanes } = scan;
   if (playerFooter) {
     playerFooter.hidden =
       !state.hudEditing &&
@@ -556,107 +774,68 @@ export function synchronizeHudLayout(root, state, t) {
       parent.style.getPropertyValue("--ws-hud-editor-space") !== value
     )
       parent.style.setProperty("--ws-hud-editor-space", value);
-  const controlsSignature = JSON.stringify([
-    mode,
-    Boolean(extraLane),
-    state.hudLayoutUndo?.mode === mode,
-    [...hidden].map(key => [
-      key,
-      nodes.get(key)?.dataset.hudLabel ?? blockLabel(key, t)
-    ]),
-    [
-      "HudLayout.HiddenBlocks",
-      "ItemLayout.Show",
-      "HudLayout.ResetBlock",
-      "HudLayout.Hint",
-      "HudLayout.Undo",
-      "HudLayout.RemoveColumn",
-      "HudLayout.AddColumn",
-      "HudLayout.ResetLayout",
-      "HudLayout.InventorySummary"
-    ].map(t)
-  ]);
-  if (oldControls?.dataset.editorSignature === controlsSignature) {
-    restoreFocus();
-    return;
-  }
-  const menu = root.ownerDocument.createElement("details");
-  menu.className = "ws-hud-layout-menu";
-  menu.open = oldMenu?.hasAttribute("open") ?? false;
-  const summary = root.ownerDocument.createElement("summary");
-  summary.textContent = `${t("HudLayout.HiddenBlocks")} · ${[...hidden].filter(key => key !== "weight" && key !== "currency").length}`;
-  menu.append(summary);
-  for (const key of hidden) {
-    if (key === "weight" || key === "currency") continue;
-    const node = nodes.get(key) ?? root.ownerDocument.createElement("div");
-    if (!nodes.has(key)) {
-      node.dataset.hudBlock = key;
-      node.dataset.hudLabel = blockLabel(key, t);
-    }
-    const row = root.ownerDocument.createElement("div");
-    row.className = "ws-hud-layout-restore";
-    const name = root.ownerDocument.createElement("span");
-    name.textContent = node.dataset.hudLabel ?? "";
-    row.append(
-      name,
-      button("hudblockhide", "fa-eye", "ItemLayout.Show", node),
-      button(
-        "hudblockreset",
-        "fa-arrow-rotate-left",
-        "HudLayout.ResetBlock",
-        node
-      )
-    );
-    menu.append(row);
-  }
-  const hint = root.ownerDocument.createElement("small");
-  hint.textContent = t("HudLayout.Hint");
-  menu.append(hint);
-  const controls = root.ownerDocument.createElement("div");
-  controls.className = "ws-hud-layout-controls";
-  controls.dataset.editorSignature = controlsSignature;
-  const undo = root.ownerDocument.createElement("button");
-  undo.type = "button";
-  undo.className = "ws-button ws-hud-layout-undo";
-  undo.dataset.action = "hudlayoutundo";
-  undo.textContent = t("HudLayout.Undo");
-  undo.disabled = !state.hudLayoutUndo || state.hudLayoutUndo.mode !== mode;
-  const extraControl = root.ownerDocument.createElement("button");
-  extraControl.type = "button";
-  extraControl.className = "ws-button";
-  extraControl.dataset.action = "hudcolumnadd";
-  extraControl.textContent = t(
-    extraLane ? "HudLayout.RemoveColumn" : "HudLayout.AddColumn"
-  );
-  const reset = root.ownerDocument.createElement("button");
-  reset.type = "button";
-  reset.className = "ws-button";
-  reset.dataset.action = "hudlayoutreset";
-  reset.textContent = t("HudLayout.ResetLayout");
-  controls.append(undo, reset);
-  if (!preparation) controls.append(extraControl);
-  if (!preparation) {
-    const inventory = root.ownerDocument.createElement("div");
-    inventory.dataset.hudBlock = "weight";
-    inventory.dataset.hudLabel = t("HudLayout.InventorySummary");
-    const row = root.ownerDocument.createElement("div");
-    row.className = "ws-hud-layout-fixed";
-    const label = root.ownerDocument.createElement("span");
-    label.textContent = inventory.dataset.hudLabel;
-    const toggle = button(
-      "hudblockhide",
-      hidden.has("weight") ? "fa-eye" : "fa-eye-slash",
-      hidden.has("weight") ? "ItemLayout.Show" : "ItemLayout.Hide",
-      inventory
-    );
-    toggle.setAttribute("aria-pressed", String(!hidden.has("weight")));
-    row.append(label, toggle);
-    controls.append(row);
-  }
-  controls.append(menu);
-  if (oldControls) updateEditorControls(oldControls, controls);
-  else lanes[0]?.prepend(controls);
+  syncLayoutControls(scan, state, hidden, oldControls, oldMenu, t);
   restoreFocus();
+}
+
+/**
+ * Plan of one block move: where `node` goes relative to `ref`.
+ * @typedef {{place: "before"|"after"|"prepend", ref: Element}} BlockMove
+ */
+
+/** Apply a planned move to the DOM.
+ * @param {Element} node @param {BlockMove} move
+ */
+function applyBlockMove(node, move) {
+  if (move.place === "before") move.ref.before(node);
+  else if (move.place === "after") move.ref.after(node);
+  else move.ref.prepend(node);
+}
+
+/**
+ * Step moves inside one ordered list of peers (top/bottom/up/down).
+ * @param {Element} node @param {Element[]} peers @param {string|undefined} direction
+ * @returns {BlockMove|null}
+ */
+function planPeerMove(node, peers, direction) {
+  const index = peers.indexOf(node);
+  if (direction === "top" && index > 0)
+    return { place: "before", ref: peers[0] };
+  if (direction === "bottom" && index >= 0 && index < peers.length - 1)
+    return { place: "after", ref: peers[peers.length - 1] };
+  if (direction === "up" && peers[index - 1])
+    return { place: "before", ref: peers[index - 1] };
+  if (direction === "down" && peers[index + 1])
+    return { place: "after", ref: peers[index + 1] };
+  return null;
+}
+
+/** Model: the saved tab order after a tab moved inside `lane`.
+ * @param {import('../../../types/hud.js').HudState} state @param {string} mode @param {Element|null|undefined} lane @param {Element[]} peers
+ */
+function saveHudTabOrder(state, mode, lane, peers) {
+  const preference = state.hudLayouts[`${mode}:tabs`] ?? {
+    order: [],
+    hidden: []
+  };
+  const available = new Set(
+    peers.map(child => child.getAttribute("data-hud-block"))
+  );
+  const children = [...(lane?.children ?? [])];
+  const present = new Set(
+    children.map(child => child.getAttribute("data-hud-block"))
+  );
+  state.hudLayouts[`${mode}:tabs`] = {
+    ...preference,
+    order: [
+      ...children
+        .filter(child =>
+          child.getAttribute("data-hud-block")?.startsWith("tab:")
+        )
+        .map(child => child.getAttribute("data-hud-block") ?? ""),
+      ...preference.order.filter(id => !available.has(id) && !present.has(id))
+    ]
+  };
 }
 
 /** @param {HTMLElement} root @param {import('../../../types/hud.js').HudState} state @param {HTMLElement} target @param {boolean} hide */
@@ -667,14 +846,20 @@ export function changeHudLayout(root, state, target, hide = false) {
   );
   const view = root.querySelector("[data-hud-layout-mode]");
   const key = target.dataset.hudKey;
+  // One scan of the blocks serves node, destination and section lookups.
   const nodes = [...root.querySelectorAll("[data-hud-block]")];
-  const node = nodes.find(node => node.getAttribute("data-hud-block") === key);
+  const byKey = (/** @type {string|undefined} */ blockKey) =>
+    nodes.find(
+      candidate => candidate.getAttribute("data-hud-block") === blockKey
+    );
+  const node = byKey(key);
   if (!view || !key || key === "modes" || (!node && !hide)) return false;
   if (!hide && (key === "weight" || key === "currency")) return false;
-  const mode = view.getAttribute("data-hud-layout-mode");
+  const mode = view.getAttribute("data-hud-layout-mode") ?? "";
   const lane = node?.parentElement;
+  const inLane = Boolean(lane?.hasAttribute("data-hud-lane"));
   const laneName =
-    key.startsWith("tab:") && !lane?.hasAttribute("data-hud-lane")
+    key.startsWith("tab:") && !inLane
       ? "tabs"
       : (lane?.getAttribute("data-hud-lane") ?? "footer");
   if (hide) {
@@ -682,130 +867,81 @@ export function changeHudLayout(root, state, target, hide = false) {
       "tab:skills",
       "tab:spells",
       "tab:inventory",
-      ...[
-        ...view.querySelectorAll(
-          ".ws-exploration-section[data-hud-block], .ws-combat-category-section[data-hud-block]"
+      ...nodes
+        .filter(
+          section =>
+            section.matches(
+              ".ws-exploration-section[data-hud-block], .ws-combat-category-section[data-hud-block]"
+            ) && view.contains(section)
         )
-      ].map(section => section.getAttribute("data-hud-block") ?? "")
+        .map(section => section.getAttribute("data-hud-block") ?? "")
     ];
-    toggleHudBlockHidden(state, mode ?? "", key, laneName, sectionKeys);
+    toggleHudBlockHidden(state, mode, key, laneName, sectionKeys);
     return true;
   }
-  if (key.startsWith("tab:") && node && !lane?.hasAttribute("data-hud-lane")) {
-    const destination = nodes.find(
-      candidate =>
-        candidate.getAttribute("data-hud-block") ===
-        target.dataset.hudDestination
-    );
+  const direction = target.dataset.hudDirection;
+  const destination = byKey(target.dataset.hudDestination);
+  const keepFocus = () => {
+    if (node && focused?.isConnected && node.contains(focused))
+      focused.focus({ preventScroll: true });
+  };
+  if (key.startsWith("tab:") && node && !inLane) {
     const peers = [...(lane?.children ?? [])].filter(
       child =>
         child.getAttribute("data-hud-block")?.startsWith("tab:") &&
         !child.classList.contains("ws-hud-block-hidden")
     );
-    const index = peers.indexOf(node);
-    if (
+    /** @type {BlockMove|null} */
+    const move =
       destination &&
       destination !== node &&
       destination.parentElement === lane &&
       destination.getAttribute("data-hud-block")?.startsWith("tab:")
-    )
-      destination.before(node);
-    else if (target.dataset.hudDirection === "top" && index > 0)
-      peers[0].before(node);
-    else if (
-      target.dataset.hudDirection === "bottom" &&
-      index >= 0 &&
-      index < peers.length - 1
-    )
-      peers[peers.length - 1].after(node);
-    else if (target.dataset.hudDirection === "up" && peers[index - 1])
-      peers[index - 1].before(node);
-    else if (target.dataset.hudDirection === "down" && peers[index + 1])
-      peers[index + 1].after(node);
-    else return false;
-    const preference = state.hudLayouts[`${mode}:tabs`] ?? {
-      order: [],
-      hidden: []
-    };
-    const available = new Set(
-      peers.map(child => child.getAttribute("data-hud-block"))
-    );
-    state.hudLayouts[`${mode}:tabs`] = {
-      ...preference,
-      order: [
-        ...[...(lane?.children ?? [])]
-          .filter(child =>
-            child.getAttribute("data-hud-block")?.startsWith("tab:")
-          )
-          .map(child => child.getAttribute("data-hud-block") ?? ""),
-        ...preference.order.filter(
-          id =>
-            !available.has(id) &&
-            ![...(lane?.children ?? [])].some(
-              child => child.getAttribute("data-hud-block") === id
-            )
-        )
-      ]
-    };
-    if (focused?.isConnected && node.contains(focused))
-      focused.focus({ preventScroll: true });
+        ? { place: "before", ref: destination }
+        : planPeerMove(node, peers, direction);
+    if (!move) return false;
+    applyBlockMove(node, move);
+    saveHudTabOrder(state, mode, lane, peers);
+    keepFocus();
     return true;
   }
-  if (!node || !lane?.hasAttribute("data-hud-lane")) return false;
+  if (!node || !lane || !inLane) return false;
   const laneList = [...root.querySelectorAll("[data-hud-lane]")].filter(
-    lane => !lane.hasAttribute("data-action")
+    candidate => !candidate.hasAttribute("data-action")
   );
-  const other = laneList[(laneList.indexOf(lane) + 1) % laneList.length];
-  const adjacent =
-    laneList[
-      laneList.indexOf(lane) + (target.dataset.hudDirection === "left" ? -1 : 1)
-    ];
+  const position = laneList.indexOf(lane);
+  const other = laneList[(position + 1) % laneList.length];
+  const adjacent = laneList[position + (direction === "left" ? -1 : 1)];
   const targetLane = target.dataset.hudLane
     ? laneList.find(
         candidate =>
           candidate.getAttribute("data-hud-lane") === target.dataset.hudLane
       )
     : null;
-  const destinationKey = target.dataset.hudDestination;
-  const destination = nodes.find(
-    candidate => candidate.getAttribute("data-hud-block") === destinationKey
-  );
   const peers = [...lane.children].filter(
     child =>
       child.hasAttribute("data-hud-block") &&
       !child.classList.contains("ws-hud-block-hidden")
   );
-  const index = peers.indexOf(node);
-  if (targetLane && targetLane !== lane) targetLane.prepend(node);
+  /** @type {BlockMove|null} */
+  let move = null;
+  if (targetLane && targetLane !== lane)
+    move = { place: "prepend", ref: targetLane };
   else if (
     destination &&
     destination !== node &&
     destination.parentElement?.hasAttribute("data-hud-lane")
   )
-    destination.before(node);
-  else if (target.dataset.hudDirection === "column" && other)
-    other.prepend(node);
-  else if (
-    ["left", "right"].includes(target.dataset.hudDirection ?? "") &&
-    adjacent
-  )
-    adjacent.prepend(node);
-  else if (target.dataset.hudDirection === "top" && index > 0)
-    peers[0].before(node);
-  else if (
-    target.dataset.hudDirection === "bottom" &&
-    index >= 0 &&
-    index < peers.length - 1
-  )
-    peers[peers.length - 1].after(node);
-  else if (target.dataset.hudDirection === "up" && peers[index - 1])
-    peers[index - 1].before(node);
-  else if (target.dataset.hudDirection === "down" && peers[index + 1])
-    peers[index + 1].after(node);
-  else return false;
-  saveHudLaneOrders(view, state, mode ?? "", nodes);
-  if (focused?.isConnected && node.contains(focused))
-    focused.focus({ preventScroll: true });
+    move = { place: "before", ref: destination };
+  else if (direction === "column" && other)
+    move = { place: "prepend", ref: other };
+  else if (["left", "right"].includes(direction ?? "") && adjacent)
+    move = { place: "prepend", ref: adjacent };
+  else move = planPeerMove(node, peers, direction);
+  if (!move) return false;
+  applyBlockMove(node, move);
+  saveHudLaneOrders(view, state, mode, nodes);
+  keepFocus();
   return true;
 }
 
@@ -835,8 +971,8 @@ function saveHudLaneOrders(view, state, mode, nodes) {
   }
 }
 
-/** @param {HTMLElement} root @param {import('../../../types/hud.js').HudState} state @param {HTMLElement} target */
-export function resetHudBlock(root, state, target) {
+/** @param {HTMLElement} root @param {import('../../../types/hud.js').HudState} state @param {HTMLElement} target @param {ReturnType<typeof indexLayoutDom>} dom one DOM scan, shared when resetting many blocks */
+export function resetHudBlock(root, state, target, dom = indexLayoutDom(root)) {
   const focused = /** @type {HTMLElement|null} */ (
     root.ownerDocument.activeElement
   );
@@ -845,9 +981,8 @@ export function resetHudBlock(root, state, target) {
   const key = target.dataset.hudKey;
   if (!state.hudEditing || !view || !mode || !key || key === "modes")
     return false;
-  const nodes = [...root.querySelectorAll("[data-hud-block]")];
-  const node = nodes.find(node => node.getAttribute("data-hud-block") === key);
-  const home = root.querySelector(`[data-hud-home-slot="${key}"]`);
+  const node = dom.blocks.get(key);
+  const home = dom.homes.get(key);
   if (
     mode === "regular" &&
     key.startsWith("tab:") &&
@@ -869,22 +1004,19 @@ export function resetHudBlock(root, state, target) {
   const neighbor = slots =>
     slots
       .map(slot =>
-        nodes.find(
-          candidate =>
-            candidate.getAttribute("data-hud-block") ===
-              slot.getAttribute("data-hud-home-slot") &&
-            candidate.parentElement === parent &&
-            candidate !== node
-        )
+        dom.blocks.get(slot.getAttribute("data-hud-home-slot") ?? "")
       )
-      .find(Boolean);
+      .find(
+        candidate =>
+          candidate && candidate.parentElement === parent && candidate !== node
+      );
   const next = neighbor(homes.slice(index + 1));
   const previous = neighbor(homes.slice(0, index).reverse());
   if (next) next.before(node);
   else if (previous) previous.after(node);
   else home.after(node);
   if (parent.hasAttribute("data-hud-lane"))
-    saveHudLaneOrders(view, state, mode, nodes);
+    saveHudLaneOrders(view, state, mode, [...dom.blocks.values()]);
   else if (key.startsWith("tab:")) {
     const preference = state.hudLayouts[`${mode}:tabs`] ?? {
       order: [],
@@ -912,18 +1044,13 @@ export function resetHudLayout(root, state) {
     .querySelector("[data-hud-layout-mode]")
     ?.getAttribute("data-hud-layout-mode");
   if (!state.hudEditing || !mode) return false;
-  const keys = new Set([
-    "search",
-    "hints",
-    ...[...root.querySelectorAll("[data-hud-block]")].map(node =>
-      node.getAttribute("data-hud-block")
-    )
-  ]);
+  const dom = indexLayoutDom(root);
+  const keys = new Set(["search", "hints", ...dom.blocks.keys()]);
   for (const key of keys) {
     if (!key || key === "modes") continue;
     const target = root.ownerDocument.createElement("button");
     target.dataset.hudKey = key;
-    resetHudBlock(root, state, target);
+    resetHudBlock(root, state, target, dom);
   }
   for (const scope of Object.keys(state.hudLayouts))
     if (scope.startsWith(`${mode}:`)) delete state.hudLayouts[scope];

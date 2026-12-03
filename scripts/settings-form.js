@@ -9,6 +9,7 @@ import {
   validCardDetailFields
 } from "./settings-schema.js";
 import { ratActive } from "./hud/rat-memory.js";
+import { settingsPresetChoices } from "./settings-presets.js";
 import { scModule } from "./compatibility/sc-module.js";
 
 export function prepareSettingsGroups({
@@ -221,6 +222,18 @@ export function prepareSettingsGroups({
             fieldsSummary: t("Settings.CardFields.Summary"),
             name: t(`Settings.${key}.Name`),
             hint: t(`Settings.${key}.Hint`),
+            ...(key === SETTINGS.fontSizePx
+              ? {
+                  sliderLabel: t("Settings.fontSizePx.Slider").replace(
+                    "{name}",
+                    t(`Settings.${key}.Name`)
+                  ),
+                  numberLabel: t("Settings.fontSizePx.Number").replace(
+                    "{name}",
+                    t(`Settings.${key}.Name`)
+                  )
+                }
+              : {}),
             value,
             parentKey,
             disabled,
@@ -297,7 +310,9 @@ export function prepareSettingsGroups({
         previewName: t("Settings.Appearance.Hero"),
         previewDamage: t("Settings.Appearance.Damage"),
         previewHeal: t("Settings.Appearance.Heal"),
-        previewTurn: t("Settings.Appearance.Turn")
+        previewTurn: t("Settings.Appearance.Turn"),
+        previewHP: t("Combat.HP"),
+        previewHpValue: t("Settings.Appearance.HpValue")
       };
       if (group.id === "appearanceAnimations")
         return {
@@ -337,6 +352,7 @@ export function prepareSettingsGroups({
         previewSpeed: t("Combat.Speed"),
         previewFeet: t("Settings.CardPreview.Feet"),
         previewHP: t("Combat.HP"),
+        previewHpValue: t("Settings.Appearance.HpValue"),
         previewLevel: t("Actor.Level").replace("{level}", "8"),
         previewProficiency: t("Combat.ProficiencyBonusShort"),
         previewFavorites: t("Quick.Favorites"),
@@ -398,6 +414,14 @@ export function prepareSettingsGroups({
     })
     .map(group => ({
       ...group,
+      presets:
+        group.id === "panelSections"
+          ? {
+              label: t("Settings.Presets.Name"),
+              hint: t("Settings.Presets.Hint"),
+              choices: settingsPresetChoices(t)
+            }
+          : null,
       settings: group.settings.map(setting => ({
         ...setting,
         advancedHeading: advancedHeadings[setting.key]

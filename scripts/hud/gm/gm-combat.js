@@ -274,7 +274,7 @@ export function renderGmCombatHeader({
       <span class="ws-gm-token-hp ${hpRatio <= 0 ? "ws-hp-empty" : hpRatio <= 0.5 ? "ws-hp-low" : "ws-hp-healthy"}" title="${hp.value}/${hp.max}${hp.temp ? ` +${hp.temp}` : ""}"><span style="width:${hp.max > 0 ? Math.min(100, Math.max(0, (hp.value / hp.max) * 100)) : 0}%"></span><b>${hp.value}/${hp.max}${hp.temp ? `<span class="ws-gm-temp-hp"> +${hp.temp}</span>` : ""}</b></span>
       <span class="ws-gm-portrait-slot" aria-hidden="true"></span>
       <strong>${isPlayer(combatant) ? `<i class="fa-solid fa-user ws-gm-player-marker" title="${t("GM.Players")}" aria-label="${t("GM.Players")}"></i> ` : ""}${escapeHTML(name)}</strong>
-      ${statuses.length ? `<span class="ws-gm-roster-effect-marker" role="img" aria-label="${escapeHTML(t("HudLayout.Effects") + ": " + statuses.length)}"></span>` : ""}
+      ${statuses.length ? `<span class="ws-gm-roster-effect-marker" role="img" title="${escapeHTML(effectLabels.join(", "))}" aria-label="${escapeHTML(t("HudLayout.Effects") + ": " + effectLabels.join(", "))}"></span>` : ""}
 
       ${scState?.extraTurn ? `<small class="ws-sc-extra">${escapeHTML(t("SC.ExtraTurn"))}</small>` : ""}
       ${defeated(combatant) ? `<i class="fa-solid fa-skull" title="${t("GM.Defeated")}"></i>` : ""}
@@ -355,14 +355,14 @@ export function renderGmHiddenButton(combatant, t, escapeHTML) {
   if (!canHideCombatant(combatant)) return "";
   const hidden = Boolean(combatant.token.hidden);
   const label = t(hidden ? "GM.ShowToken" : "GM.HideToken");
-  return `<button type="button" class="ws-button ws-gm-hidden-toggle ${hidden ? "ws-active" : ""}" data-action="gmhidden" data-combatant-id="${escapeHTML(combatant.id)}" aria-pressed="${hidden}" title="${label}" aria-label="${escapeHTML(label + ": " + (combatant.name ?? combatant.actor?.name ?? ""))}"><i class="fa-solid ${hidden ? "fa-eye-slash" : "fa-eye"}" aria-hidden="true"></i><span>${t(hidden ? "GM.Hidden" : "GM.Visible")}</span></button>`;
+  return `<button type="button" class="ws-button ws-gm-hidden-toggle ${hidden ? "ws-active" : ""}" data-action="gmhidden" data-combatant-id="${escapeHTML(combatant.id)}" aria-pressed="${hidden}" title="${escapeHTML(label)}" aria-label="${escapeHTML(label + ": " + (combatant.name ?? combatant.actor?.name ?? ""))}"><i class="fa-solid ${hidden ? "fa-eye-slash" : "fa-eye"}" aria-hidden="true"></i><span>${escapeHTML(t(hidden ? "GM.Hidden" : "GM.Visible"))}</span></button>`;
 }
 
 export function renderGmDefeatedButton(combatant, t, escapeHTML) {
   if (!(combatant?.token?.actor ?? combatant?.actor)?.isOwner) return "";
   const active = defeated(combatant);
   const label = t(active ? "GM.UnmarkDefeated" : "GM.MarkDefeated");
-  return `<button type="button" class="ws-button ws-gm-defeated-toggle ${active ? "ws-active" : ""}" data-action="gmdefeated" data-combatant-id="${escapeHTML(combatant.id)}" aria-pressed="${active}" title="${label}" aria-label="${escapeHTML(label + ": " + (combatant.name ?? combatant.actor?.name ?? ""))}"><i class="fa-solid fa-skull" aria-hidden="true"></i><span>${label}</span></button>`;
+  return `<button type="button" class="ws-button ws-gm-defeated-toggle ${active ? "ws-active" : ""}" data-action="gmdefeated" data-combatant-id="${escapeHTML(combatant.id)}" aria-pressed="${active}" title="${escapeHTML(label)}" aria-label="${escapeHTML(label + ": " + (combatant.name ?? combatant.actor?.name ?? ""))}"><i class="fa-solid fa-skull" aria-hidden="true"></i><span>${escapeHTML(label)}</span></button>`;
 }
 
 export function renderGmRevealButton(combat, t) {

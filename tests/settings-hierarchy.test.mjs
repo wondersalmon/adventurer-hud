@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import Handlebars from "handlebars";
+import { SETTINGS_PRESETS } from "../scripts/settings-presets.js";
+import { getSettingDefaults } from "../scripts/settings-schema.js";
 import {
   installSettings,
   installDom,
@@ -306,5 +308,90 @@ test("language belongs to Behavior and search retains one editable language cont
     root.querySelector("[data-settings-save-status]").dataset.state,
     "saved"
   );
+  app._onClose({});
+});
+
+test("font-size slider selects the preset with the same pixel size, otherwise Custom", async () => {
+  const { app, root } = await form();
+  const slider = root.querySelector('[name="fontSizePx"]');
+  const select = root.querySelector('[name="fontSize"]');
+  for (const [value, expected] of [
+    ["13", "large"],
+    ["10", "small"],
+    ["14", "custom"]
+  ]) {
+    slider.value = value;
+    app.dependencyListener({ target: slider });
+    assert.equal(select.value, expected, value);
+  }
+  app._onClose({});
+});
+
+test("font-size slider and number input have distinct labels that keep the visible name", async () => {
+  const { app, root } = await form();
+  const slider = root.querySelector('[name="fontSizePx"]');
+  const number = root.querySelector("[data-font-size-number]");
+  const visible = root.querySelector(
+    '.ws-settings-size-control label[for$="-fontSizePx"]'
+  ).textContent;
+  assert.notEqual(
+    slider.getAttribute("aria-label"),
+    number.getAttribute("aria-label")
+  );
+  for (const control of [slider, number]) {
+    assert.ok(control.getAttribute("aria-label").includes(visible.trim()));
+    assert.notEqual(control.getAttribute("aria-label"), visible.trim());
+  }
+  app._onClose({});
+});
+
+test("preview and changelog tab expose localized text instead of hard-coded HP or a bare dot", async () => {
+  const { app, root } = await form();
+  assert.doesNotMatch(
+    root.querySelector(".ws-hp-header").textContent,
+    /^\s*HP/
+  );
+  assert.ok(root.querySelector(".ws-hp-header span").textContent.trim());
+  const options = [
+    ...root.querySelectorAll("[data-changelog-language] option")
+  ];
+  assert.deepEqual(
+    options.map(option => option.value),
+    ["en", "ru", "pt-BR", "pt-PT"]
+  );
+  app._onClose({});
+});
+
+test("quick presets only fill the visible-section switches and leave defaults alone", async () => {
+  const { app, root } = await form();
+  const panel = root.querySelector('[data-settings-panel="panelSections"]');
+  assert.deepEqual(
+    [...panel.querySelectorAll("[data-settings-preset]")].map(
+      button => button.dataset.settingsPreset
+    ),
+    ["minimal", "full"]
+  );
+  const keys = Object.keys(SETTINGS_PRESETS.full);
+  const state = () =>
+    Object.fromEntries(
+      keys.map(key => [key, root.querySelector(`[name="${key}"]`).checked])
+    );
+  const press = id =>
+    app.tabListener({
+      type: "click",
+      target: panel.querySelector(`[data-settings-preset="${id}"]`)
+    });
+  press("minimal");
+  assert.deepEqual(state(), SETTINGS_PRESETS.minimal);
+  assert.equal(state().showArmorClass, true);
+  assert.equal(state().showSpeed, false);
+  press("full");
+  assert.deepEqual(state(), Object.fromEntries(keys.map(key => [key, true])));
+  for (const key of keys)
+    assert.equal(
+      getSettingDefaults()[key],
+      true,
+      `${key} default is unchanged`
+    );
   app._onClose({});
 });

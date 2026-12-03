@@ -5,10 +5,23 @@ export function itemActivities(item) {
     : Object.values(activities ?? {});
 }
 
+/**
+ * Find an activity by id; without an id, fall back to the first activity of
+ * `fallbackType` (when given).
+ * @param {any} item Native Item.
+ * @param {string | null | undefined} activityId
+ * @param {string | null} [fallbackType]
+ */
+export function findActivity(item, activityId, fallbackType = null) {
+  return itemActivities(item).find(activity =>
+    activityId
+      ? activity?.id === activityId
+      : fallbackType !== null && activity?.type === fallbackType
+  );
+}
+
 export function itemActivation(item, activityId = null) {
-  const selected = activityId
-    ? itemActivities(item).find(activity => activity.id === activityId)
-    : null;
+  const selected = activityId ? findActivity(item, activityId) : null;
   if (selected) return selected.activation?.type ?? "";
   return (
     itemActivities(item).find(activity => activity?.activation?.type)
@@ -83,9 +96,7 @@ export function inventoryCategory(item) {
 }
 
 export function itemUsesData(item, activityId = null) {
-  const activity = activityId
-    ? itemActivities(item).find(a => a.id === activityId)
-    : null;
+  const activity = activityId ? findActivity(item, activityId) : null;
   const uses =
     activity?.uses?.max > 0 ? activity.uses : (item?.system?.uses ?? {});
   const max = Number(uses.max ?? 0);
@@ -102,9 +113,7 @@ export function itemUsesData(item, activityId = null) {
  * @param {string | null} activityId */
 export function itemUseState(item, activityId = null) {
   const activities = itemActivities(item);
-  const selected = activityId
-    ? activities.find(activity => activity.id === activityId)
-    : null;
+  const selected = activityId ? findActivity(item, activityId) : null;
   if (activityId && !selected)
     return { blocked: true, reason: "Quick.ActivityMissing" };
   if (item.canUse === false)

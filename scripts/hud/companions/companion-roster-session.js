@@ -1,6 +1,7 @@
 // @ts-check
 import { ownedCompanions, worldDocument } from "./companions.js";
 import { createLatestRefresh } from "../async-refresh.js";
+import { subscribeCombatEvents } from "../combat-events.js";
 import {
   recordDiagnostic,
   diagnosticRef,
@@ -48,6 +49,8 @@ export async function createCompanionRosterSession(
   let transitioning = false;
   /** @type {[string, number][]} */
   const hooks = [];
+  /** @type {() => void} */
+  let unsubscribeCombat = () => {};
   const report = error => reportFailure("hud.companions.context", error, { t });
   const refresh = createLatestRefresh({
     load: async () => {
@@ -111,6 +114,16 @@ export async function createCompanionRosterSession(
       void refresh();
     });
   };
+  // Every refresh request goes through one place so traces stay identical.
+  const request = (hook, doc, changes) => {
+    if (!relevant(hook, doc, changes)) return;
+    recordDiagnostic(
+      "hud.companions.refresh-request",
+      { reason: hook },
+      { detailed: true }
+    );
+    schedule();
+  };
   const documentHooks = [
     "createActor",
     "updateActor",
@@ -124,10 +137,8 @@ export async function createCompanionRosterSession(
     "updateUser",
     "pauseGame",
     "createCombat",
-    "updateCombat",
     "deleteCombat",
     "createCombatant",
-    "updateCombatant",
     "deleteCombatant",
     "createActiveEffect",
     "updateActiveEffect",
@@ -180,19 +191,15 @@ export async function createCompanionRosterSession(
           hook =>
             /** @type {[string, number]} */ ([
               hook,
-              Hooks.on(hook, (doc, changes) => {
-                if (relevant(hook, doc, changes)) {
-                  recordDiagnostic(
-                    "hud.companions.refresh-request",
-                    { reason: hook },
-                    { detailed: true }
-                  );
-                  schedule();
-                }
-              })
+              Hooks.on(hook, (doc, changes) => request(hook, doc, changes))
             ])
         )
       );
+      unsubscribeCombat = subscribeCombatEvents(Hooks, {
+        updateCombat: (doc, changes) => request("updateCombat", doc, changes),
+        updateCombatant: (doc, changes) =>
+          request("updateCombatant", doc, changes)
+      });
     },
 
     get entries() {
@@ -202,6 +209,9 @@ export async function createCompanionRosterSession(
     dispose() {
       started = false;
       hooks.forEach(([hook, id]) => Hooks.off(hook, id));
+      hooks.length = 0;
+      unsubscribeCombat();
+      unsubscribeCombat = () => {};
     }
   };
 }

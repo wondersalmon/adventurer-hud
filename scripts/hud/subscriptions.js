@@ -1,5 +1,58 @@
 import { recordDiagnostic } from "../diagnostics.js";
 import { hpChange } from "./health-feedback.js";
+import { subscribeCombatEvents } from "./combat-events.js";
+
+// Actor changes that never alter what the HUD renders. Anything not listed here
+// (including unknown module flags and empty/missing change sets) refreshes.
+const NON_DISPLAY_ACTOR_PATHS = ["_id", "_stats", "sort", "folder"];
+// Paths that can change which combatants/names/health the GM roster shows.
+const COMBAT_ACTOR_PATHS = [
+  "ownership",
+  "type",
+  "statuses",
+  "effects",
+  "system.attributes.hp",
+  "name",
+  "img"
+];
+// Token updates that only move or turn a token never change combat membership.
+const TOKEN_MOVEMENT_KEYS = new Set([
+  "_id",
+  "_movementHistory",
+  "elevation",
+  "level",
+  "rotation",
+  "x",
+  "y"
+]);
+
+const normalizeKey = key => key.replace(/(^|\.)-=/g, "$1");
+
+/** Whether an Actor update can alter the rendered HUD; unknown shapes refresh. */
+export function actorChangesAffectDisplay(changes) {
+  if (changes == null || typeof changes !== "object") return true;
+  const keys = Object.keys(changes);
+  if (!keys.length) return true;
+  return keys.some(key => {
+    const path = normalizeKey(key);
+    if (path === "flags" && changes[key] && typeof changes[key] === "object")
+      return Object.keys(changes[key]).some(module => module !== "core");
+    return !(
+      NON_DISPLAY_ACTOR_PATHS.some(
+        known => path === known || path.startsWith(`${known}.`)
+      ) ||
+      path === "flags.core" ||
+      path.startsWith("flags.core.")
+    );
+  });
+}
+
+/** Whether a Token update is anything other than pure movement. */
+export function tokenChangesAffectCombat(changes) {
+  if (changes == null || typeof changes !== "object") return true;
+  const keys = Object.keys(changes);
+  return !keys.length || keys.some(key => !TOKEN_MOVEMENT_KEYS.has(key));
+}
 
 // Foundry updates can contain nested objects, flattened keys or deletion keys.
 export function changesPath(changes, path) {
@@ -143,20 +196,15 @@ export function subscribeHudDocuments({
       "updateActor",
       (updatedActor, changes) => {
         if (recoverActor()) return;
+        const own = Boolean(actor && updatedActor?.uuid === actor.uuid);
+        // Cheap path test first; the combatant scan only runs for relevant edits.
         if (
-          actorInCombat(updatedActor) &&
-          [
-            "ownership",
-            "type",
-            "statuses",
-            "effects",
-            "system.attributes.hp",
-            "name",
-            "img"
-          ].some(path => changesPath(changes, path))
+          onCombatChange &&
+          COMBAT_ACTOR_PATHS.some(path => changesPath(changes, path)) &&
+          actorInCombat(updatedActor)
         )
-          onCombatChange?.({ follow: false });
-        if (!actor || updatedActor.uuid !== actor.uuid) return;
+          onCombatChange({ follow: false });
+        if (!own || !actorChangesAffectDisplay(changes)) return;
         if (changesPath(changes, "items") || changesPath(changes, "effects"))
           onItemLayoutChange?.();
         const nextHp = readHp?.() ?? null;
@@ -191,7 +239,6 @@ export function subscribeHudDocuments({
       activity => refreshActorItem(activity?.item, {})
     ],
     ["createCombat", refreshCombat],
-    ["updateCombat", refreshCombat],
     ["deleteCombat", refreshCombat],
     [
       "createCombatant",
@@ -200,19 +247,6 @@ export function subscribeHudDocuments({
           onInitiativeRequest?.();
         }
         refreshCombat(combatant);
-      }
-    ],
-    [
-      "updateCombatant",
-      (combatant, changes) => {
-        refreshCombat(combatant);
-        if (
-          changes?.initiative != null &&
-          combatant?.initiative != null &&
-          isCurrentCombatant?.(combatant)
-        ) {
-          onInitiativeRolled?.();
-        }
       }
     ],
     ["deleteCombatant", refreshCombat],
@@ -250,6 +284,8 @@ export function subscribeHudDocuments({
             "updateToken",
             (token, changes) => {
               if (recoverActor()) return;
+              // Movement-only edits are filtered before any combat lookup.
+              if (!tokenChangesAffectCombat(changes)) return;
               if (token?.parent?.id !== canvas.scene?.id) return;
               if (
                 token?.actor?.uuid === actor?.uuid ||
@@ -265,21 +301,40 @@ export function subscribeHudDocuments({
       : [])
   ];
 
-  const hookIds = subscriptions.map(([hook, callback]) => [
-    hook,
-    hooks.on(hook, (...args) => {
+  const traced =
+    (hook, callback) =>
+    (...args) => {
       recordDiagnostic("hud.hook", { reason: hook }, { detailed: true });
       return callback(...args);
-    })
+    };
+  const hookIds = subscriptions.map(([hook, callback]) => [
+    hook,
+    hooks.on(hook, traced(hook, callback))
   ]);
+  // updateCombat/updateCombatant share one native registration with the other
+  // HUD subsystems (companion roster, familiar vision).
+  const unsubscribeCombat = subscribeCombatEvents(hooks, {
+    updateCombat: traced("updateCombat", refreshCombat),
+    updateCombatant: traced("updateCombatant", (combatant, changes) => {
+      refreshCombat(combatant);
+      if (
+        changes?.initiative != null &&
+        combatant?.initiative != null &&
+        isCurrentCombatant?.(combatant)
+      ) {
+        onInitiativeRolled?.();
+      }
+    })
+  });
 
   recordDiagnostic(
     "hud.subscriptions",
-    { listeners: hookIds.length },
+    { listeners: hookIds.length + 2 },
     { detailed: true }
   );
   return () => {
     recordDiagnostic("hud.subscriptions", { listeners: 0 }, { detailed: true });
     for (const [hook, id] of hookIds) hooks.off(hook, id);
+    unsubscribeCombat();
   };
 }

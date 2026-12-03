@@ -11,7 +11,7 @@ export function createCompanionPicker({ DialogV2, t, escapeHTML, isCurrent }) {
     await picker?.close();
     if (!isCurrent()) return;
     const content = document.createElement("div");
-    content.innerHTML = `<div class="ws-companion-picker-fields"><label>${title}<select name="companion" aria-label="${title}" ${hint ? 'aria-describedby="ws-companion-picker-hint"' : ""}>${choices.map((choice, index) => `<option value="${index}">${escapeHTML(choice.name)}</option>`).join("")}</select></label>${hint ? `<p class="hint" id="ws-companion-picker-hint">${escapeHTML(hint)}</p>` : ""}</div>`;
+    content.innerHTML = `<div class="ws-companion-picker-fields"><label>${escapeHTML(title)}<select name="companion" aria-label="${escapeHTML(title)}" ${hint ? 'aria-describedby="ws-companion-picker-hint"' : ""}>${choices.map((choice, index) => `<option value="${index}">${escapeHTML(choice.name)}</option>`).join("")}</select></label>${hint ? `<p class="hint" id="ws-companion-picker-hint">${escapeHTML(hint)}</p>` : ""}</div>`;
     const currentPicker = new DialogV2({
       classes: ["ws-companion-picker"],
       window: { title },

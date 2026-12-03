@@ -1,5 +1,10 @@
 import { getSetting, SETTINGS } from "../settings-access.js";
 import { reportFailure } from "../diagnostics.js";
+import {
+  closeEscapeLayer,
+  handleEscapeLayer,
+  openEscapeLayer
+} from "./escape-layers.js";
 
 export const ratActive = () =>
   Boolean(globalThis.game?.modules?.get("probably-just-a-rat")?.active);
@@ -26,6 +31,8 @@ export function bindRatMemory({ app, t, isActive = () => app.rendered }) {
   let toggle = null;
   let panel = null;
   let open = false;
+  /** Escape layer shared with the other HUD overlays. */
+  const layer = {};
   let listening = false;
   let clearing = false;
   const pending = new Set();
@@ -64,6 +71,7 @@ export function bindRatMemory({ app, t, isActive = () => app.rendered }) {
   };
   const close = (focus = false) => {
     open = false;
+    closeEscapeLayer(layer);
     panel?.remove();
     panel = null;
     toggle?.setAttribute("aria-expanded", "false");
@@ -97,6 +105,7 @@ export function bindRatMemory({ app, t, isActive = () => app.rendered }) {
         event.stopPropagation();
         open = !open;
         sync();
+        if (open) openEscapeLayer(layer);
         if (open)
           panel?.querySelector('[data-memory-action="settings"]')?.focus();
       });
@@ -285,11 +294,8 @@ export function bindRatMemory({ app, t, isActive = () => app.rendered }) {
       close();
   };
   const keydown = event => {
-    if (open && event.key === "Escape") {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      close(true);
-    }
+    if (open && event.key === "Escape")
+      handleEscapeLayer(event, layer, () => close(true));
   };
   function setListening(active) {
     if (active === listening) return;

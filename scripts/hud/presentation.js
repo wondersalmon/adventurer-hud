@@ -1,5 +1,6 @@
 // @ts-check
 import { renderHudMode } from "../render/index.js";
+import { renderModuleTemplate } from "../render-template.js";
 import { resolveHudMode } from "./state.js";
 import { createHudComponents, diceTrayButton } from "./components.js";
 import { createItemPanelRenderer } from "./items/item-panels.js";
@@ -241,11 +242,7 @@ export function createHudPresentation({
   const createContent = async () => {
     const content = document.createElement("div");
 
-    const renderTemplate =
-      foundry.applications.handlebars?.renderTemplate ??
-      globalThis.renderTemplate;
-
-    content.innerHTML = await renderTemplate(
+    content.innerHTML = await renderModuleTemplate(
       "modules/adventurer-hud/templates/rolls-hud.hbs",
       {
         body: renderHudMode(currentMode(), {

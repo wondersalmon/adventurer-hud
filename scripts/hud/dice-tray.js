@@ -5,6 +5,13 @@ import {
   watchReducedMotion
 } from "./animation-settings.js";
 import { reportFailure } from "../diagnostics.js";
+import {
+  closeEscapeLayer,
+  handleEscapeLayer,
+  openEscapeLayer
+} from "./escape-layers.js";
+
+let trayInstances = 0;
 
 export const TRAY_DICE = Object.freeze([2, 4, 6, 8, 10, 12, 20, 100]);
 
@@ -115,6 +122,11 @@ export function bindDiceTray({ app, actor, t, isActive }) {
   const root = app.element;
   const doc = root.ownerDocument;
   const viewport = doc.defaultView ?? globalThis.window;
+  const formulaId = `ws-dice-formula-${++trayInstances}`;
+  /** Escape layer shared with the other HUD overlays. */
+  const layer = {};
+  /** Touch alternative to the Shift/Alt/Ctrl click modifiers. */
+  let dieMode = "add";
   let tray = null;
   let anchor = null;
   let counts = {};
@@ -181,6 +193,8 @@ export function bindDiceTray({ app, actor, t, isActive }) {
     lastMimicClick = 0;
     tray?.remove();
     tray = null;
+    dieMode = "add";
+    closeEscapeLayer(layer);
     anchor?.setAttribute("aria-expanded", "false");
     if (focus && anchor?.isConnected) anchor.focus();
     anchor = null;
@@ -215,6 +229,11 @@ export function bindDiceTray({ app, actor, t, isActive }) {
         `d${button.dataset.die}: ${count}. ${t("DiceTray.Gestures")}`
       );
     }
+    for (const mode of tray.querySelectorAll("[data-dice-mode]"))
+      mode.setAttribute(
+        "aria-pressed",
+        String(mode.dataset.diceMode === dieMode)
+      );
     const formula = diceTrayFormula(counts, extra);
     const formulaInput = tray.querySelector("[data-dice-formula]");
     if (writeFormula && formulaInput.value !== formula)
@@ -297,6 +316,17 @@ export function bindDiceTray({ app, actor, t, isActive }) {
     tray.setAttribute("aria-label", t("DiceTray.Title"));
     tray.innerHTML = `<div class="ws-tray-fortune" aria-hidden="true"><span class="ws-tray-rune">✦</span><span class="ws-tray-sparks"></span></div><div class="ws-tray-face" aria-hidden="true"><span class="ws-tray-eyes"></span><span class="ws-tray-teeth"></span></div><header><strong data-dice-tray="mimic" role="button" tabindex="0"><i class="fa-solid fa-dice" aria-hidden="true"></i>${t("DiceTray.Title")}</strong><button type="button" class="ws-button" data-dice-tray="close" aria-label="${t("DiceTray.Close")}">×</button></header>
       <div class="ws-dice-grid">${TRAY_DICE.map(die => `<button type="button" class="ws-button" data-die="${die}">${dieIcon(die)}<span>d${die}</span><small>0</small></button>`).join("")}</div>
+      <div class="ws-dice-modes" role="group" aria-label="${t("DiceTray.RollMode")}">${[
+        ["add", "DiceTray.ModeAdd"],
+        ["fast", "Shortcuts.Fast"],
+        ["advantage", "Shortcuts.Advantage"],
+        ["disadvantage", "Shortcuts.Disadvantage"]
+      ]
+        .map(
+          ([mode, label]) =>
+            `<button type="button" class="ws-button" data-dice-tray="mode" data-dice-mode="${mode}" aria-pressed="${mode === "add"}">${t(label)}</button>`
+        )
+        .join("")}</div>
       <div class="ws-dice-shortcuts" aria-label="${t("DiceTray.Gestures")}"><div class="ws-shortcuts">
         <span><kbd>${t("Shortcuts.LeftClick")}</kbd> +1</span>
         <span><kbd>${t("Shortcuts.RightClick")}</kbd> −1</span>
@@ -305,10 +335,11 @@ export function bindDiceTray({ app, actor, t, isActive }) {
         <span><kbd>Alt</kbd> ${t("Shortcuts.Advantage")}</span>
         <span><kbd>Ctrl</kbd> ${t("Shortcuts.Disadvantage")}</span>
       </div></div>
-      <div class="ws-dice-formula"><label for="ws-dice-formula">${t("DiceTray.Formula")}</label><div class="ws-dice-formula-row"><span class="ws-dice-formula-symbol" aria-hidden="true">Σ</span><input id="ws-dice-formula" type="text" maxlength="256" data-dice-formula placeholder="+5 / 1d6"><button type="button" class="ws-button" data-dice-tray="clear" title="${t("DiceTray.Clear")}" aria-label="${t("DiceTray.Clear")}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div></div>
+      <div class="ws-dice-formula"><label for="${formulaId}">${t("DiceTray.Formula")}</label><div class="ws-dice-formula-row"><span class="ws-dice-formula-symbol" aria-hidden="true">Σ</span><input id="${formulaId}" type="text" maxlength="256" data-dice-formula placeholder="+5 / 1d6"><button type="button" class="ws-button" data-dice-tray="clear" title="${t("DiceTray.Clear")}" aria-label="${t("DiceTray.Clear")}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div></div>
       <label class="ws-dice-visibility">${t("DiceTray.Visibility")}<select name="diceVisibility" data-dice-visibility aria-label="${t("DiceTray.Visibility")}">${messageModes.map(mode => `<option value="${mode}" ${mode === messageMode ? "selected" : ""}>${t(`DiceTray.Mode.${mode}`)}</option>`).join("")}</select></label>
       <div class="ws-dice-commands"><button type="button" class="ws-button" data-dice-tray="roll"><i class="fa-solid fa-dice-d20" aria-hidden="true"></i>${t("DiceTray.Roll")}</button></div><div data-dice-result role="status"></div>`;
     root.append(tray);
+    openEscapeLayer(layer);
     tray.querySelector("input").value = extra;
     anchor.setAttribute("aria-expanded", "true");
     sync();
@@ -322,15 +353,23 @@ export function bindDiceTray({ app, actor, t, isActive }) {
     if (button.dataset.die) {
       const die = Number(button.dataset.die);
       if (!TRAY_DICE.includes(die)) return;
-      if (event.altKey || event.ctrlKey || event.shiftKey)
+      const mode = event.altKey
+        ? "advantage"
+        : event.ctrlKey
+          ? "disadvantage"
+          : event.shiftKey
+            ? "fast"
+            : dieMode;
+      if (mode !== "add") {
+        dieMode = "add";
         void roll(
-          event.altKey
+          mode === "advantage"
             ? `2d${die}kh`
-            : event.ctrlKey
+            : mode === "disadvantage"
               ? `2d${die}kl`
               : `1d${die}`
         );
-      else {
+      } else {
         counts[die] = (counts[die] ?? 0) + 1;
         sync();
       }
@@ -350,6 +389,15 @@ export function bindDiceTray({ app, actor, t, isActive }) {
           }
           break;
         }
+        case "mode":
+          if (
+            ["add", "fast", "advantage", "disadvantage"].includes(
+              button.dataset.diceMode
+            )
+          )
+            dieMode = button.dataset.diceMode;
+          sync();
+          break;
         case "close":
           close(true);
           break;
@@ -406,9 +454,7 @@ export function bindDiceTray({ app, actor, t, isActive }) {
   const key = event => {
     if (!tray) return;
     if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close(true);
+      handleEscapeLayer(event, layer, () => close(true));
     } else if (
       ["Enter", " "].includes(event.key) &&
       event.target.matches?.('[data-dice-tray="mimic"]')

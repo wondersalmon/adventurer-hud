@@ -5,11 +5,15 @@ import { installDom, restoreGlobalsAfterEach } from "./helpers/foundry.mjs";
 
 restoreGlobalsAfterEach();
 
-function fixture(language = "en") {
+function fixture(language = "en", portuguese = false) {
   const { document, window } = installDom();
   const root = document.createElement("form");
   root.innerHTML =
-    '<select data-changelog-language><option value="en">English</option><option value="ru">Русский</option></select><main class="ws-settings-content"><div data-changelog-list></div></main>';
+    '<select data-changelog-language><option value="en">English</option><option value="ru">Русский</option>' +
+    (portuguese
+      ? '<option value="pt-BR">Português (Brasil)</option><option value="pt-PT">Português (Portugal)</option>'
+      : "") +
+    '</select><p data-changelog-note hidden></p><main class="ws-settings-content"><div data-changelog-list></div></main>';
   document.body.append(root);
   globalThis.foundry = { utils: { getRoute: path => `/prefix/${path}` } };
   const errors = [];
@@ -115,4 +119,25 @@ test("failed notes retry, selector changes load, and disposal rejects late work 
   f.select.dispatchEvent(new f.window.Event("change"));
   await f.controller.load();
   assert.equal(f.requests.length, 3);
+});
+
+test("Portuguese changelog falls back to English notes and says so", async () => {
+  for (const language of ["pt-BR", "pt-PT"]) {
+    const f = fixture(language, true);
+    assert.equal(f.root.querySelector("[data-changelog-note]").hidden, false);
+    assert.equal(
+      f.root.querySelector("[data-changelog-note]").textContent,
+      "Settings.Changelog.Fallback"
+    );
+    const loading = f.controller.load();
+    assert.match(
+      f.requests[0].path,
+      /prefix\/modules\/adventurer-hud\/CHANGELOG\.md$/
+    );
+    answer(f.requests[0], english);
+    await loading;
+    f.controller.setLanguage("ru");
+    assert.equal(f.root.querySelector("[data-changelog-note]").hidden, true);
+    f.controller.dispose();
+  }
 });

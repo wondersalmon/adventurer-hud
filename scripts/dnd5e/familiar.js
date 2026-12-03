@@ -1,4 +1,4 @@
-import { itemActivities } from "./items.js";
+import { findActivity } from "./items.js";
 
 const SENSES_ACTIVITY_ID = "hudFamiliarSight";
 
@@ -41,9 +41,7 @@ export async function useFamiliarSenses(
     familiarCasterIncapacitated(actor)
   )
     return null;
-  let activity = itemActivities(item).find(
-    entry => entry.id === SENSES_ACTIVITY_ID
-  );
+  let activity = findActivity(item, SENSES_ACTIVITY_ID);
   if (!activity) {
     await item.update({
       [`system.activities.${SENSES_ACTIVITY_ID}`]: {
@@ -57,9 +55,7 @@ export async function useFamiliarSenses(
         target: { override: true, prompt: false, affects: { type: "self" } }
       }
     });
-    activity = itemActivities(item).find(
-      entry => entry.id === SENSES_ACTIVITY_ID
-    );
+    activity = findActivity(item, SENSES_ACTIVITY_ID);
   }
   if (
     !isCurrent() ||

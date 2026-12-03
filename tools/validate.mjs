@@ -109,22 +109,85 @@ for (const file of [
   await access(path.join(root, file));
 }
 
-const sourceFiles = await listFiles(
-  path.join(root, "scripts"),
-  file => path.extname(file) === ".js"
+const KEY_PREFIX = "ADVENTURER_HUD.";
+const sourceFiles = [
+  ...(await listFiles(
+    path.join(root, "scripts"),
+    file => path.extname(file) === ".js"
+  )),
+  ...(await listFiles(
+    path.join(root, "templates"),
+    file => path.extname(file) === ".hbs"
+  ))
+];
+const sources = await Promise.all(
+  sourceFiles.map(file => readFile(file, "utf8"))
 );
+
+// Keys assembled at runtime. Template literals such as `Settings.${key}.Name`
+// (also `Keybindings.${name}.Name`) are detected automatically; list here only
+// keys built some other way (concatenation, lookup tables). Patterns are
+// matched against the key without the ADVENTURER_HUD. prefix.
+const EXPLICIT_DYNAMIC_KEY_PATTERNS = [];
+
 const referencedKeys = new Set();
-
-for (const file of sourceFiles) {
-  const source = await readFile(file, "utf8");
-  for (const match of source.matchAll(/\btf?\("([^"]+)"/g)) {
-    referencedKeys.add(`ADVENTURER_HUD.${match[1]}`);
-  }
+const dynamicPatterns = [...EXPLICIT_DYNAMIC_KEY_PATTERNS];
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const allSource = sources.join("\n");
+for (const source of sources) {
+  for (const match of source.matchAll(/\btf?\("([^"]+)"/g))
+    referencedKeys.add(`${KEY_PREFIX}${match[1]}`);
+  for (const match of source.matchAll(/\{\{\s*localize\s+"([^"]+)"/g))
+    referencedKeys.add(match[1]);
 }
-
-for (const key of referencedKeys) {
-  assert.ok(english[key], `Missing English localization key: ${key}`);
+// `Settings.${key}.Name` becomes /^Settings\.[^.]*\.Name$/. Scanning raw text
+// (not parsed string literals) also finds keys inside nested templates.
+for (const match of allSource.matchAll(
+  /(?<![\w.$-])[A-Za-z][\w-]*(?:\.[\w-]+|\.?\$\{[^}]*\}[\w-]*)*\.?\$\{[^}]*\}[\w-]*(?:\.[\w-]+)*/g
+)) {
+  const text = match[0].startsWith(KEY_PREFIX)
+    ? match[0].slice(KEY_PREFIX.length)
+    : match[0];
+  if (!/^[A-Za-z][\w-]*\./.test(text)) continue;
+  dynamicPatterns.push(
+    new RegExp(
+      `^${text
+        .split(/\$\{[^}]*\}/)
+        .map(escapeRegExp)
+        .join("[^.]*")}$`
+    )
+  );
 }
+// "Prefix." + variable
+for (const match of allSource.matchAll(/["']([A-Za-z][\w.-]*\.)["']\s*\+/g))
+  dynamicPatterns.push(new RegExp(`^${escapeRegExp(match[1])}.+$`));
+
+// A key counts as used when its text appears as a whole key anywhere in the
+// scanned sources (quoted, conditional or passed through helpers).
+const staticallyUsed = short =>
+  new RegExp(`(?<![\\w.$-])${escapeRegExp(short)}(?![\\w-]|\\.[\\w$])`).test(
+    allSource
+  );
+
+// A key with no static or dynamic reference is only reported.
+const unusedKeys = keys.filter(key => {
+  const short = key.startsWith(KEY_PREFIX) ? key.slice(KEY_PREFIX.length) : key;
+  return (
+    !referencedKeys.has(key) &&
+    !dynamicPatterns.some(pattern => pattern.test(short)) &&
+    !staticallyUsed(short) &&
+    !staticallyUsed(key)
+  );
+});
+if (unusedKeys.length)
+  console.warn(
+    `Warning: ${unusedKeys.length} localization key(s) have no static or dynamic reference:\n` +
+      unusedKeys.map(key => `  ${key}`).join("\n")
+  );
+
+// A key that is used but missing from the English catalog is an error.
+const missing = [...referencedKeys].filter(key => !english[key]);
+assert.deepEqual(missing, [], `Missing English localization keys: ${missing}`);
 
 const packaged = await collectReleaseFiles(root);
 const documents = await readReleaseDocuments(root, packaged);

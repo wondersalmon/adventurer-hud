@@ -59,12 +59,21 @@ export function saveChangedSettings(entries, { rollbackOnError = false } = {}) {
         )
           continue;
         pendingSettingKeys.add(key);
-        if (rollbackOnError && !attempted.has(key))
+        const recorded = rollbackOnError && !attempted.has(key);
+        if (recorded)
           attempted.set(key, {
             previous: structuredClone(getSetting(key)),
             requested: value
           });
-        await setSetting(key, value);
+        // Only a write that actually happened counts as a change; a skipped
+        // write (permission, missing integration) must not reach the rollback
+        // or the adventurerHudSettingsChanged hook.
+        const written = await setSetting(key, value);
+        if (!written) {
+          pendingSettingKeys.delete(key);
+          if (recorded) attempted.delete(key);
+          continue;
+        }
         changes.set(key, value);
       }
     } catch (error) {
@@ -82,7 +91,10 @@ export function saveChangedSettings(entries, { rollbackOnError = false } = {}) {
               failed.push(key);
               continue;
             }
-            await setSetting(key, previous);
+            if (!(await setSetting(key, previous))) {
+              failed.push(key);
+              continue;
+            }
             changes.delete(key);
           } catch {
             failed.push(key);
@@ -150,11 +162,28 @@ export const getSetting = key => {
       : value;
 };
 
-/** @param {string} key @param {unknown} value */
-export const setSetting = (key, value) =>
-  (key === SETTINGS.scInitiative && !scModule()) ||
-  ((getSettingDefinitions()[key]?.gmOnly ||
-    key === SETTINGS.gmWindowGeometry) &&
-    !game.user?.isGM)
-    ? Promise.resolve()
-    : game.settings.set(MODULE_ID, key, value);
+/**
+ * Resolves true when the value was written and false when the write was
+ * skipped (GM-only setting for a player, or SC integration unavailable).
+ * @param {string} key @param {unknown} value
+ * @returns {Promise<boolean>}
+ */
+export const setSetting = async (key, value) => {
+  if (
+    (key === SETTINGS.scInitiative && !scModule()) ||
+    ((getSettingDefinitions()[key]?.gmOnly ||
+      key === SETTINGS.gmWindowGeometry) &&
+      !game.user?.isGM)
+  )
+    return false;
+  await game.settings.set(MODULE_ID, key, value);
+  return true;
+};
+
+/** Every setting back to its default, plus the derived preferences. */
+export const allSettingResetEntries = () =>
+  /** @type {[string, unknown][]} */ ([
+    ...Object.entries(getSettingDefaults()),
+    [SETTINGS.proficientSkillsOnly, true],
+    [SETTINGS.panelStates, {}]
+  ]);

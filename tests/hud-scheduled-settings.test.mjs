@@ -158,6 +158,11 @@ test("changelog notice is first-opening per user and returns for a changed versi
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(f.current.get("changelogSeenVersion"), "");
   assert.equal((await new App()._prepareContext()).changelogNew, true);
+  const changelogTab = app.element.querySelector(
+    "[data-settings-tab=changelog]"
+  );
+  assert.ok(changelogTab.querySelector(".ws-sr-only[data-changelog-new-text]"));
+  assert.ok(changelogTab.getAttribute("title"));
   app.selectSettingsTab("changelog");
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(
@@ -166,6 +171,8 @@ test("changelog notice is first-opening per user and returns for a changed versi
       .classList.contains("ws-settings-changelog-new"),
     false
   );
+  assert.equal(changelogTab.querySelector("[data-changelog-new-text]"), null);
+  assert.ok(!changelogTab.getAttribute("title"));
   assert.equal(f.current.get("changelogSeenVersion"), "2.2.0");
   app._onClose({});
   assert.equal((await new App()._prepareContext()).changelogNew, false);

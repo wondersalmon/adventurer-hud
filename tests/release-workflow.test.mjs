@@ -79,9 +79,25 @@ test("release workflow invokes the tested publisher with scoped secret and same-
   );
   const pkg = JSON.parse(await readFile("package.json", "utf8"));
   assert.match(pkg.foundryRelease.revision, /^[a-f0-9]{40}$/);
-  assert.ok(source.includes("ref: " + pkg.foundryRelease.revision));
-  assert.match(source, /repository: wondersalmon\/foundry-release-tools/);
-  assert.match(source, /ssh-key: \$\{\{ secrets\.RELEASE_TOOLS_SSH_KEY \}\}/);
+  // The toolkit pin lives only in package.json; every workflow checks it out
+  // through the shared local action.
+  const action = await readFile(
+    ".github/actions/release-tools/action.yml",
+    "utf8"
+  );
+  assert.match(action, /repository: wondersalmon\/foundry-release-tools/);
+  assert.match(action, /ref: \$\{\{ steps\.pin\.outputs\.revision \}\}/);
+  assert.match(action, /\.foundryRelease\.revision/);
+  for (const name of ["ci", "release"]) {
+    const workflow = await readFile(`.github/workflows/${name}.yml`, "utf8");
+    assert.doesNotMatch(workflow, /foundry-release-tools/);
+    assert.doesNotMatch(workflow, /ref: [0-9a-f]{40}\b/);
+    assert.match(workflow, /uses: \.\/\.github\/actions\/release-tools/);
+    assert.match(
+      workflow,
+      /ssh-key: \$\{\{ secrets\.RELEASE_TOOLS_SSH_KEY \}\}/
+    );
+  }
   assert.match(
     source,
     /FOUNDRY_RELEASE_TOKEN: \$\{\{ secrets\.FOUNDRY_RELEASE_TOKEN \}\}/

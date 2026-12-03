@@ -408,11 +408,7 @@ export async function checkIntegrity() {
     ["DialogV2.confirm", foundry.applications?.api?.DialogV2?.confirm],
     ["DialogV2.prompt", foundry.applications?.api?.DialogV2?.prompt],
     ["DialogV2.wait", foundry.applications?.api?.DialogV2?.wait],
-    [
-      "renderTemplate",
-      foundry.applications?.handlebars?.renderTemplate ??
-        globalThis.renderTemplate
-    ],
+    ["renderTemplate", foundry.applications?.handlebars?.renderTemplate],
     ["Roll", foundry.dice?.Roll ?? globalThis.Roll],
     ["fromUuid", globalThis.fromUuid],
     [

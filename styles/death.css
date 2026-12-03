@@ -16,14 +16,15 @@
 }
 
 .ws-rolls-dialog.ws-unconscious .ws-death-roll {
-  border-color: rgb(197 101 94 / 0.75) !important;
-  background: rgb(123 34 34 / 0.42) !important;
-  color: #ffd5ce !important;
+  --ws-button-line: color-mix(in srgb, var(--danger) 75%, transparent);
+  --ws-button-bg: color-mix(in srgb, var(--danger) 30%, var(--surface));
+
+  color: var(--text) !important;
 }
 
 .ws-rolls-dialog.ws-unconscious .ws-death-roll:hover:not(:disabled) {
-  border-color: #e99a90 !important;
-  background: rgb(150 44 44 / 0.56) !important;
+  --ws-button-line: var(--danger);
+  --ws-button-bg: color-mix(in srgb, var(--danger) 42%, var(--surface));
 }
 
 .ws-rolls-dialog .ws-death-roll span {

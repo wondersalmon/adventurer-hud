@@ -7,7 +7,12 @@ import { createModuleTranslator } from "./localization.js";
 import { MODULE_ID } from "./module-id.js";
 import { SETTINGS, getSettingDefinitions } from "./settings-schema.js";
 import { synchronizeHudAccents } from "./hud/theme.js";
-import { SettingsSaveError } from "./settings-access.js";
+import { renderModuleTemplate } from "./render-template.js";
+import {
+  SettingsSaveError,
+  saveChangedSettings,
+  allSettingResetEntries
+} from "./settings-access.js";
 import { settingsBackup, restoreSettingsBackup } from "./settings-backup.js";
 import { flushWindowGeometry } from "./window-geometry.js";
 import { replacePanelPreferences } from "./hud/panel-preferences.js";
@@ -86,19 +91,41 @@ export function createIntegrityApplication({
             })
           ) {
             await flushWindowGeometry();
-            await replacePanelPreferences(async () => {
-              const { saveChangedSettings, getSettingDefaults } =
-                await import("./settings-access.js");
-              await saveChangedSettings(
-                [
-                  ...Object.entries(getSettingDefaults()),
-                  [SETTINGS.proficientSkillsOnly, true],
-                  [SETTINGS.panelStates, {}]
-                ],
-                { rollbackOnError: true }
+            let windowsReset = true;
+            try {
+              await replacePanelPreferences(async () => {
+                // Window geometry/pin/ratio settings are part of the defaults,
+                // so they roll back together with every other setting.
+                await saveChangedSettings(allSettingResetEntries(), {
+                  rollbackOnError: true
+                });
+                try {
+                  await resetWindowPositions?.("all");
+                } catch (error) {
+                  // Settings are already reset; only the live window is stale.
+                  windowsReset = false;
+                  reportFailure("settings.resetAll.windows", error, {
+                    notify: false
+                  });
+                }
+              });
+            } catch (error) {
+              const partial =
+                error instanceof SettingsSaveError &&
+                error.rollbackFailedKeys.length > 0;
+              if (partial) await this.settingsChanged?.();
+              ui.notifications.warn(
+                this.t(
+                  partial
+                    ? "Troubleshooting.ResetAllPartial"
+                    : "Troubleshooting.ResetAllRolledBack"
+                )
               );
-              await resetWindowPositions?.("all");
-            });
+              reportFailure("settings.resetAll", error, { notify: false });
+              return;
+            }
+            if (!windowsReset)
+              ui.notifications.warn(this.t("Troubleshooting.ResetAllWindows"));
             await this.settingsChanged?.();
           }
         },
@@ -232,6 +259,7 @@ export function createIntegrityApplication({
         repair: async function () {
           if (this.busy || !this.report?.issues.some(canRepairIssue)) return;
           this.busy = true;
+          this.busyAction = "repair";
           this.failure = false;
           let settingsChanged = false;
           try {
@@ -338,7 +366,7 @@ export function createIntegrityApplication({
       const revision = (this.embeddedRevision =
         (this.embeddedRevision ?? 0) + 1);
       const context = await this._prepareContext();
-      const html = await foundry.applications.handlebars.renderTemplate(
+      const html = await renderModuleTemplate(
         this.constructor.PARTS.report.template,
         { ...context, embedded: true }
       );
@@ -402,6 +430,7 @@ export function createIntegrityApplication({
       if (this.busy) return;
       this.readDiagnosticInput();
       this.busy = true;
+      this.busyAction = "check";
       this.failure = false;
       this.repaired = 0;
       await this.render({ force: true });
@@ -457,6 +486,10 @@ export function createIntegrityApplication({
           hudVersion: diagnostics.context.scInitiative?.hudVersion ?? "—",
           scVersion: diagnostics.context.scInitiative?.scVersion ?? "—"
         },
+        scIntegrationVersions: tf("SC.Diagnostics.Versions", {
+          hud: diagnostics.context.scInitiative?.hudVersion ?? "—",
+          sc: diagnostics.context.scInitiative?.scVersion ?? "—"
+        }),
         scIntegrationLabel: t("SC.Diagnostics.Title"),
         scIntegrationState: t(
           "SC.Diagnostics." +
@@ -522,7 +555,8 @@ export function createIntegrityApplication({
         checkLabel: t(this.report ? "Integrity.CheckAgain" : "Integrity.Check"),
         repairLabel: t("Integrity.Repair"),
         closeLabel: t("Window.Close"),
-        busy: this.busy,
+        busy: Boolean(this.busy),
+        busyClass: this.busy ? "ws-status-busy" : "",
         canRepair: !this.busy && issues.some(canRepairIssue),
         layoutHint: issues.some(issue => issue.code === "Layout")
           ? t("Integrity.LayoutHint")
@@ -561,7 +595,9 @@ export function createIntegrityApplication({
               : severity(issues),
         summary: t(
           this.busy
-            ? "Integrity.Checking"
+            ? this.busyAction === "repair"
+              ? "Integrity.Repairing"
+              : "Integrity.Checking"
             : this.failure
               ? "Integrity.Failed"
               : !this.report

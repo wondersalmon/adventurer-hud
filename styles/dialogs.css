@@ -17,13 +17,16 @@
   --ws-settings-text: #f0efed;
   --ws-settings-hint: #b8b6bd;
   --ws-settings-line: #48464e;
-  --ws-settings-accent: var(--ws-accent-dark, #c19a58);
+  --ws-settings-accent: var(--ws-accent-dark, var(--ws-brand-accent, #c19a58));
   --ws-settings-selected: color-mix(
     in srgb,
     var(--ws-settings-accent) 14%,
     var(--ws-settings-sidebar)
   );
   --ws-settings-save: color-mix(in srgb, var(--ws-settings-accent) 45%, #000);
+  --ws-settings-success: #69ad77;
+  --ws-settings-warning: #e5b64f;
+  --ws-settings-danger: #e47878;
 
   container-type: inline-size;
   max-width: calc(100vw - 24px);
@@ -50,7 +53,13 @@
   --ws-settings-text: #302e29;
   --ws-settings-hint: #67635c;
   --ws-settings-line: #d1cec6;
-  --ws-settings-accent: var(--ws-accent-light, #79551c);
+  --ws-settings-accent: var(
+    --ws-accent-light,
+    var(--ws-brand-accent-light, #79551c)
+  );
+  --ws-settings-success: #2f6a2a;
+  --ws-settings-warning: #795b0a;
+  --ws-settings-danger: #a13b34;
 }
 
 .adventurer-hud-settings .window-header {
@@ -670,15 +679,15 @@
 }
 
 .adventurer-hud-settings .window-header .header-control:focus-visible {
-  outline: 2px solid var(--ws-settings-accent);
-  outline-offset: 2px;
+  outline: var(--ws-focus-width, 2px) solid var(--ws-settings-accent);
+  outline-offset: var(--ws-focus-offset, 2px);
 }
 
 .adventurer-hud-settings input[type="checkbox"] {
   --checkbox-checked-color: var(--ws-settings-accent);
 
-  width: 20px;
-  height: 20px;
+  width: var(--ws-hit-min, 24px);
+  height: var(--ws-hit-min, 24px);
   margin: 0;
   flex: 0 0 auto;
   color: var(--ws-settings-accent);
@@ -777,8 +786,8 @@
 
 .adventurer-hud-settings input[type="range"]::-moz-range-thumb,
 .adventurer-hud-settings input[type="range"]:focus::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   border: 2px solid var(--ws-settings-bg);
   border-radius: 50%;
   outline: none;
@@ -827,7 +836,7 @@
 
 .adventurer-hud-settings :is(button, input, select, a):focus-visible,
 .adventurer-hud-settings input[type="range"]:focus-visible {
-  outline: 2px solid var(--ws-settings-accent);
+  outline: var(--ws-focus-width, 2px) solid var(--ws-settings-accent);
   outline-offset: 3px;
 }
 
@@ -1147,8 +1156,8 @@
 }
 
 .adventurer-hud-settings .ws-settings-search-match {
-  outline: 2px solid var(--ws-settings-accent);
-  outline-offset: 2px;
+  outline: var(--ws-focus-width, 2px) solid var(--ws-settings-accent);
+  outline-offset: var(--ws-focus-offset, 2px);
   border-radius: 4px;
 }
 
@@ -1164,8 +1173,8 @@
 }
 
 .adventurer-hud-settings .ws-settings-nav button[role="tab"]:focus-visible {
-  outline: 2px solid var(--ws-settings-accent);
-  outline-offset: 2px;
+  outline: var(--ws-focus-width, 2px) solid var(--ws-settings-accent);
+  outline-offset: var(--ws-focus-offset, 2px);
 }
 
 .adventurer-hud-settings[data-ws-palette]:is(
@@ -1564,19 +1573,19 @@
   height: 8px;
   margin-right: 7px;
   border-radius: 50%;
-  background: #9096a0;
+  background: var(--ws-settings-hint, #9096a0);
 }
 
 .ws-troubleshooting [data-integrity-status="success"]::before {
-  background: #69ad77;
+  background: var(--ws-settings-success, #69ad77);
 }
 
 .ws-troubleshooting [data-integrity-status="warning"]::before {
-  background: #e5b64f;
+  background: var(--ws-settings-warning, #e5b64f);
 }
 
 .ws-troubleshooting [data-integrity-status="error"]::before {
-  background: #e47878;
+  background: var(--ws-settings-danger, #e47878);
 }
 
 .adventurer-hud-settings .ws-mechanics-example-tabs {
@@ -1596,4 +1605,123 @@
 .adventurer-hud-settings .ws-mechanics-example-group {
   display: grid;
   gap: 6px;
+}
+
+/* Hidden helper elements stay hidden even inside grid/flex hint blocks. */
+[data-changelog-note][hidden],
+.adventurer-hud-settings [hidden] {
+  display: none !important;
+}
+
+/* Visually hidden text that remains available to assistive technology. */
+.ws-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Preset groups on the "Visible sections" settings tab. */
+.adventurer-hud-settings .ws-settings-presets {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ws-settings-line);
+  border-radius: 6px;
+  background: var(--ws-settings-sidebar);
+}
+
+.adventurer-hud-settings .ws-settings-presets > strong {
+  color: var(--ws-settings-text);
+}
+
+.adventurer-hud-settings .ws-settings-presets .hint {
+  margin: 0;
+}
+
+.adventurer-hud-settings .ws-settings-preset-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adventurer-hud-settings .ws-settings-preset-buttons button {
+  flex: 1 1 120px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 12px;
+  color: var(--ws-settings-text);
+  background: var(--ws-settings-control);
+  border: 1px solid var(--ws-settings-line);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.adventurer-hud-settings .ws-settings-preset-buttons button:hover {
+  border-color: var(--ws-settings-accent);
+  background: var(--ws-settings-selected);
+}
+
+/* Destructive actions: red accent on the settings palette, with fallbacks for
+ * plain Foundry dialogs. Must out-rank the generic submit and form buttons. */
+.ws-button-danger,
+.adventurer-hud-settings button.ws-button-danger,
+.adventurer-hud-settings button[type="submit"].ws-button-danger,
+.ws-troubleshooting button.ws-button-danger,
+.ws-settings-reset button.ws-button-danger {
+  color: var(--ws-settings-text, var(--color-text-primary, inherit));
+  background: color-mix(
+    in srgb,
+    var(--ws-settings-danger, #c5655e) 26%,
+    var(--ws-settings-control, transparent)
+  );
+  border-color: var(--ws-settings-danger, #c5655e);
+}
+
+.ws-button-danger:hover,
+.adventurer-hud-settings button.ws-button-danger:hover,
+.ws-troubleshooting button.ws-button-danger:hover {
+  background: color-mix(
+    in srgb,
+    var(--ws-settings-danger, #c5655e) 40%,
+    var(--ws-settings-control, transparent)
+  );
+}
+
+/* Process indicator for role="status" regions. Only opacity animates. */
+.ws-status-busy {
+  position: relative;
+}
+
+.ws-status-busy::before {
+  background: var(--ws-settings-accent, currentcolor);
+  animation: ws-status-busy 1.1s ease-in-out infinite;
+}
+
+.ws-status-busy:not(.ws-integrity-result)::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+}
+
+@keyframes ws-status-busy {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+
+  50% {
+    opacity: 1;
+  }
 }

@@ -5,7 +5,8 @@ import { reportFailure } from "./diagnostics.js";
 import { actorContextChanged } from "./runtime-helpers.js";
 import {
   applyHudSettingChange,
-  applyHudSettingChanges
+  applyHudSettingChanges,
+  createReopenScheduler
 } from "./hud/settings-refresh.js";
 import {
   getSetting,
@@ -18,7 +19,6 @@ import {
 } from "./settings.js";
 
 let selectionTimer = null;
-let settingsRefreshTimer = null;
 
 const isDnd5e = () => game.system.id === "dnd5e";
 
@@ -215,21 +215,25 @@ const refreshControls = () =>
   void ui.controls?.render({ force: true, reset: true });
 Hooks.on("adventurerHudVisibilityChanged", refreshControls);
 
-const reopenHud = key => {
-  clearTimeout(settingsRefreshTimer);
-  settingsRefreshTimer = setTimeout(() => {
-    settingsRefreshTimer = null;
+// A GM-mode toggle that already matches the open preset needs no reopen.
+const reopenIsRedundant = key => {
+  const state = globalThis.__adventurerHud;
+  return (
+    Boolean(state?.app?.rendered) &&
+    key === SETTINGS.gmEnabled &&
+    (state?.preset === "gm") ===
+      Boolean(game.user?.isGM && getSetting(SETTINGS.gmEnabled))
+  );
+};
+
+const reopenHud = createReopenScheduler({
+  isRedundant: reopenIsRedundant,
+  run: () => {
     const state = globalThis.__adventurerHud;
     if (!state?.app?.rendered) return;
-    if (
-      key === SETTINGS.gmEnabled &&
-      (state?.preset === "gm") ===
-        Boolean(game.user?.isGM && getSetting(SETTINGS.gmEnabled))
-    )
-      return;
     void openRollsHud(state.actor ?? null);
-  }, 50);
-};
+  }
+});
 
 Hooks.on("adventurerHudSettingChanged", (key, value) => {
   applyHudSettingChange({

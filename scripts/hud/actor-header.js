@@ -148,6 +148,7 @@ export function createActorHeader(context) {
         <span><kbd>Alt</kbd> ${t("Shortcuts.Advantage")}</span>
         <span><kbd>Ctrl</kbd> ${t("Shortcuts.Disadvantage")}</span>
         <span><kbd>Ctrl + ${t("Shortcuts.LeftClick")}</kbd> ${t("Shortcuts.RemoveEffect")}</span>
+        <span class="ws-shortcuts-touch">${t("Shortcuts.Touch")}</span>
       </div>
     `;
   };

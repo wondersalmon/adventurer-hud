@@ -111,6 +111,7 @@ export async function hudFixture({
   Object.assign(foundry.applications.api, { ApplicationV2, DialogV2 });
   foundry.utils = {
     escapeHTML,
+    cleanHTML: html => String(html),
     getRoute: path => path,
     buildRelativeUuid: item => ".Item." + item.id
   };

@@ -386,6 +386,8 @@ test("skill filter keeps proficiency and expertise, but excludes half proficienc
 
 test("HP dialog uses its default button for Enter and edits both HP fields", async () => {
   const originalDocument = globalThis.document;
+  const originalFoundry = globalThis.foundry;
+  globalThis.foundry = { utils: { escapeHTML: value => String(value) } };
   const updates = [];
   let hp = { value: 10, max: 20, temp: 0 };
   let dialogOptions;
@@ -433,11 +435,14 @@ test("HP dialog uses its default button for Enter and edits both HP fields", asy
     assert.deepEqual(updates[1], { damage: 3, temp: 4 });
   } finally {
     globalThis.document = originalDocument;
+    globalThis.foundry = originalFoundry;
   }
 });
 
 test("disposing HP during its native render closes the late dialog and prevents duplicate opens", async () => {
   const originalDocument = globalThis.document;
+  const originalFoundry = globalThis.foundry;
+  globalThis.foundry = { utils: { escapeHTML: value => String(value) } };
   globalThis.document = { createElement: () => ({ innerHTML: "" }) };
   let finishRender,
     dialog,
@@ -478,6 +483,7 @@ test("disposing HP during its native render closes the late dialog and prevents 
     assert.equal(controller.openHpDialog(), undefined);
   } finally {
     globalThis.document = originalDocument;
+    globalThis.foundry = originalFoundry;
   }
 });
 

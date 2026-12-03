@@ -9,7 +9,6 @@ import {
   AppearanceSettingsController,
   groupAdvancedSettings
 } from "./settings-appearance.js";
-import { createIntegrityApplication } from "./integrity-ui.js";
 import { MODULE_ID } from "./module-id.js";
 import { createModuleTranslator } from "./localization.js";
 import {
@@ -19,8 +18,10 @@ import {
 import {
   getConfigureSettingGroups,
   HUD_TEXT_PIXELS,
+  HUD_LANGUAGE_NAMES,
   HIDDEN_EFFECT_LIMIT
 } from "./settings-schema.js";
+import { applySettingsPreset } from "./settings-presets.js";
 import {
   hiddenEffectChoices,
   EffectSettingsController
@@ -28,55 +29,33 @@ import {
 import { reportFailure } from "./diagnostics.js";
 import {
   getSetting,
-  getSettingDefinitions,
   saveChangedSettings,
   resetSettings,
   SETTINGS
 } from "./settings-access.js";
-import { flushWindowGeometry } from "./window-geometry.js";
+import {
+  createTroubleshootingController,
+  registerTroubleshootingApplication
+} from "./settings-troubleshooting.js";
+export {
+  localizeSettingsRows,
+  moveSettingsMenusToBottom
+} from "./settings-dom.js";
+export { createTroubleshootingController };
 let SettingsApplication = null;
 let ResetSettingsApplication = null;
-let IntegrityApplication = null;
 let GmSettingsApplication = null;
 
 export function registerSettingsMenus() {
   const { ApplicationV2, HandlebarsApplicationMixin } =
     foundry.applications.api;
 
-  IntegrityApplication = createIntegrityApplication({
+  registerTroubleshootingApplication({
     openResetSettings: (gmOnly, integrityApp) => {
       const confirmation = new ResetSettingsApplication();
       confirmation.settingsApp = { constructor: { gmOnly } };
       confirmation.settingsChanged = () => integrityApp?.settingsChanged?.();
       return confirmation.render({ force: true });
-    },
-    resetWindowPositions: async (mode = "all") => {
-      await flushWindowGeometry();
-      await saveChangedSettings([
-        ...(mode !== "gm"
-          ? [
-              [SETTINGS.pinWindow, false],
-              [SETTINGS.windowGeometry, {}],
-              [SETTINGS.windowModeSizes, {}],
-              [
-                SETTINGS.playerColumnRatio,
-                getSettingDefinitions()[SETTINGS.playerColumnRatio].default
-              ]
-            ]
-          : []),
-        ...(mode !== "player" && game.user?.isGM
-          ? [
-              [SETTINGS.gmPinWindow, false],
-              [SETTINGS.gmWindowGeometry, {}]
-            ]
-          : [])
-      ]);
-      const app = globalThis.__adventurerHud?.app;
-      const isGm = Boolean(app?.hudGmActive);
-      if (app?.rendered && (mode === "all" || isGm === (mode === "gm"))) {
-        if (app.hudStowed) await app.close({ hudForce: true });
-        else await app.hudActions?.resetwindow?.call(app);
-      }
     }
   });
 
@@ -263,8 +242,16 @@ export function registerSettingsMenus() {
             .closest(".ws-settings-range")
             ?.querySelector("output");
           if (output) output.textContent = target.value;
-          if (target.name === SETTINGS.fontSizePx && !event.preset)
-            this.element.querySelector('[name="fontSize"]').value = "custom";
+          // The slider and the preset list describe one setting: a pixel value
+          // that equals a preset selects it, anything else is "custom".
+          if (target.name === SETTINGS.fontSizePx && !event.preset) {
+            const select = this.element.querySelector('[name="fontSize"]');
+            if (select)
+              select.value =
+                Object.keys(HUD_TEXT_PIXELS).find(
+                  preset => HUD_TEXT_PIXELS[preset] === Number(target.value)
+                ) ?? "custom";
+          }
           const min = Number(target.min),
             max = Number(target.max);
           const progress =
@@ -382,6 +369,8 @@ export function registerSettingsMenus() {
             );
           this.changelogNotice = false;
           tab.classList.remove("ws-settings-changelog-new");
+          tab.removeAttribute("title");
+          tab.querySelector("[data-changelog-new-text]")?.remove();
         }
         if (this.activeSettingsTab === "effects") {
           const effects = this.effectsController;
@@ -399,7 +388,7 @@ export function registerSettingsMenus() {
             .catch(() => {});
         }
         if (this.activeSettingsTab === "troubleshooting") {
-          this.integrityApp ??= new IntegrityApplication();
+          this.integrityApp ??= createTroubleshootingController();
           this.integrityApp.settingsChanged = async () => {
             if (!this.rendered) return;
             this.integrityApp.readDiagnosticInput();
@@ -425,6 +414,15 @@ export function registerSettingsMenus() {
           event.target?.closest?.("[data-copy-custom-theme]")
         )
           this.draftController?.change();
+        const preset = event.target?.closest?.("[data-settings-preset]");
+        if (event.type === "click" && preset) {
+          if (
+            applySettingsPreset(this.element, preset.dataset.settingsPreset)
+              .length
+          )
+            this.draftController?.change();
+          return;
+        }
         const tab = event.target?.closest?.('[role="tab"]');
         if (!tabs.includes(tab)) return;
         if (event.type === "click") return activate(tab);
@@ -636,8 +634,14 @@ export function registerSettingsMenus() {
           ? "ws-settings-changelog-new"
           : "",
         changelogNewLabel: t("Settings.Changelog.New"),
+        changelogNewTitle: this.changelogNotice
+          ? t("Settings.Changelog.New")
+          : "",
         changelogLoading: t("Settings.Changelog.Loading"),
         changelogLanguageLabel: t("Settings.Changelog.Language"),
+        changelogLanguages: Object.entries(HUD_LANGUAGE_NAMES).map(
+          ([value, label]) => ({ value, label })
+        ),
         helpLabel: t("Settings.Help.Name"),
         helpHint: t("Settings.Help.Hint"),
         closeLabel: t("Settings.Close"),
@@ -862,90 +866,6 @@ export function registerSettingsMenus() {
   };
 }
 
-export function moveSettingsMenusToBottom(root) {
-  const element = root?.querySelector ? root : root?.[0];
-  if (!element) {
-    return;
-  }
-
-  for (const key of ["configure", "companions", "gm", "troubleshooting"]) {
-    const settingId = `${MODULE_ID}.${key}`;
-    const control = element.querySelector(
-      `[data-key="${settingId}"], [data-setting-id="${settingId}"], [name="${settingId}"]`
-    );
-    const row = control?.closest?.(".form-group");
-    row?.parentElement?.append(row);
-  }
-}
-
-export async function localizeSettingsRows(root) {
-  const element = root?.querySelector ? root : root?.[0];
-  if (!element) return;
-
-  const { t } = await createModuleTranslator({
-    language: getSetting(SETTINGS.language),
-    i18n: game.i18n
-  });
-
-  const definitions = getSettingDefinitions();
-  for (const key of Object.keys(definitions)) {
-    const settingId = `${MODULE_ID}.${key}`;
-    const control = element.querySelector(
-      `[data-key="${settingId}"], [data-setting-id="${settingId}"], [name="${settingId}"]`
-    );
-    const row = control?.closest?.(".form-group");
-    if (!row) continue;
-
-    const label = row.querySelector("label");
-    if (label) label.textContent = t(`Settings.${key}.Name`);
-    const hint = row.querySelector(".hint");
-    if (hint) hint.textContent = t(`Settings.${key}.Hint`);
-
-    for (const [value, choice] of Object.entries(
-      definitions[key].choices ?? {}
-    )) {
-      const option = row.querySelector(`option[value="${value}"]`);
-      if (option) {
-        option.textContent = choice.startsWith("ADVENTURER_HUD.")
-          ? t(choice.slice("ADVENTURER_HUD.".length))
-          : choice;
-      }
-    }
-  }
-
-  for (const [key, section] of [
-    ["configure", "Advanced"],
-    ["companions", "Companions"],
-    ["gm", "GM"],
-    ["troubleshooting", "Troubleshooting"]
-  ]) {
-    const settingId = `${MODULE_ID}.${key}`;
-    const control = element.querySelector(
-      `[data-key="${settingId}"], [data-setting-id="${settingId}"], [name="${settingId}"]`
-    );
-    const row = control?.closest?.(".form-group");
-    if (!row) continue;
-    const label = row.querySelector("label, h4");
-    if (label) label.textContent = t(`Settings.${section}.Name`);
-    const hint = row.querySelector(".hint");
-    if (hint) hint.textContent = t(`Settings.${section}.Hint`);
-    const button = row.querySelector("button");
-    if (button) {
-      const textNodes = [];
-      const visit = node => {
-        if (node.nodeType === 3 && node.textContent.trim())
-          textNodes.push(node);
-        for (const child of node.childNodes ?? []) visit(child);
-      };
-      visit(button);
-      const textNode = textNodes.at(-1);
-      if (textNode) textNode.textContent = t(`Settings.${section}.Label`);
-      else
-        button.append(document.createTextNode(t(`Settings.${section}.Label`)));
-    }
-  }
-}
-
 export function openGmSettings() {
   if (!game.user?.isGM || !GmSettingsApplication) return;
   return new GmSettingsApplication().render({ force: true });
@@ -968,8 +888,4 @@ export function openConfigureSettings(tab) {
 
 export function openTroubleshooting() {
   return openConfigureSettings("troubleshooting");
-}
-
-export function createTroubleshootingController() {
-  return new IntegrityApplication();
 }

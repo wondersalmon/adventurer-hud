@@ -7,6 +7,7 @@ import {
 } from "../../diagnostics.js";
 import { focusHudToken, hudSceneTokens } from "../token-focus.js";
 import { combatTurnState } from "../actor-context.js";
+import { subscribeCombatEvents } from "../combat-events.js";
 import { scActingCombatant } from "../../compatibility/sc-venaerys-initiative.js";
 import {
   createSharedVisionSource,
@@ -28,6 +29,8 @@ export function createFamiliarVision({
   let busy = false;
   let revision = 0;
   const hooks = [];
+  /** @type {() => void} */
+  let unsubscribeCombat = () => {};
   const report = error => reportFailure("hud.familiar.vision", error, { t });
   const controlled = token =>
     canvas.tokens?.controlled?.some(
@@ -370,14 +373,13 @@ export function createFamiliarVision({
           if (key === SETTINGS.scInitiative) validate();
         })
       ]);
-      for (const hook of [
-        "updateCombat",
-        "deleteCombat",
-        "deleteCombatant",
-        "updateCombatant",
-        "updateWorldTime"
-      ])
+      for (const hook of ["deleteCombat", "deleteCombatant", "updateWorldTime"])
         hooks.push([hook, Hooks.on(hook, () => validate())]);
+      unsubscribeCombat();
+      unsubscribeCombat = subscribeCombatEvents(Hooks, {
+        updateCombat: () => validate(),
+        updateCombatant: () => validate()
+      });
       hooks.push([
         "controlToken",
         Hooks.on("controlToken", () => {
@@ -411,6 +413,9 @@ export function createFamiliarVision({
     },
     dispose() {
       hooks.forEach(([hook, id]) => Hooks.off(hook, id));
+      hooks.length = 0;
+      unsubscribeCombat();
+      unsubscribeCombat = () => {};
       void stop({ pan: false, reason: "session-disposed" }).catch(report);
     }
   };

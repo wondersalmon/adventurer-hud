@@ -46,9 +46,12 @@
         aria-controls="{{idPrefix}}-panel-changelog"
         aria-selected="false"
         tabindex="-1"
-        title="{{changelogNewLabel}}"
+        title="{{changelogNewTitle}}"
       ><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span
-        >{{changelogLabel}}</span></button>
+        >{{changelogLabel}}</span>{{#if changelogNew}}<span
+            class="ws-sr-only"
+            data-changelog-new-text
+          >, {{changelogNewLabel}}</span>{{/if}}</button>
       <button
         type="button"
         role="tab"
@@ -77,6 +80,21 @@
           <p class="ws-settings-scope">{{scopeLabel}}</p>
         </header>
         <p class="ws-settings-group-description">{{description}}</p>
+        {{#if presets}}<div
+            class="ws-settings-presets"
+            role="group"
+            aria-label="{{presets.label}}"
+          >
+            <strong>{{presets.label}}</strong>
+            <p class="hint">{{presets.hint}}</p>
+            <div class="ws-settings-preset-buttons">{{#each
+                presets.choices
+              }}<button
+                  type="button"
+                  data-settings-preset="{{id}}"
+                  title="{{hint}}"
+                >{{label}}</button>{{/each}}</div>
+          </div>{{/if}}
         {{#if behaviorSummary}}<p
             class="ws-settings-summary"
             data-opening-summary
@@ -277,7 +295,7 @@
                           min="{{range.min}}"
                           max="{{range.max}}"
                           step="{{range.step}}"
-                          aria-label="{{name}}"
+                          aria-label="{{sliderLabel}}"
                         /><input
                           id="{{idPrefix}}-{{key}}-number"
                           type="number"
@@ -286,7 +304,7 @@
                           min="{{range.min}}"
                           max="{{range.max}}"
                           step="{{range.step}}"
-                          aria-label="{{name}}"
+                          aria-label="{{numberLabel}}"
                         /></div></div></div>{{/with}}{{/if}}
             </div>
             {{#if mechanicsPreview}}<section
@@ -428,10 +446,10 @@
             <div class="ws-rolls-dialog" data-appearance-preview>
               <div class="ws-shell"><article class="ws-appearance-card"><strong
                   >{{previewName}}</strong>
-                  <div class="ws-hp-header"><span>HP</span><span
+                  <div class="ws-hp-header"><span>{{previewHP}}</span><span
                       class="ws-hp-value"
                       data-preview-hp
-                    >32 / 40</span></div>
+                    >{{previewHpValue}}</span></div>
                   <div class="ws-appearance-hp-track"><div
                       data-preview-hp-bar
                     ></div></div>
@@ -501,10 +519,11 @@
           id="{{idPrefix}}-changelog-language"
           data-changelog-language
           aria-label="{{changelogLanguageLabel}}"
-        ><option value="en">English</option><option
-            value="ru"
-          >Русский</option></select>
+        >{{#each changelogLanguages}}<option
+              value="{{value}}"
+            >{{label}}</option>{{/each}}</select>
       </div>
+      <p class="hint" data-changelog-note hidden></p>
       <div data-changelog-list aria-live="polite">{{changelogLoading}}</div>
     </section>
     <section

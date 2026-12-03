@@ -175,10 +175,12 @@
 .ws-rolls-dialog
   .ws-companion-controls
   .ws-companion-vision[aria-pressed="true"] {
-  color: #d8ffde !important;
-  background: #245b32 !important;
-  border-color: #6bd38a !important;
-  box-shadow: 0 0 6px rgb(65 196 102 / 0.55) !important;
+  --ws-button-line: var(--success);
+  --ws-button-bg: color-mix(in srgb, var(--success) 35%, var(--surface));
+  --ws-button-shadow: 0 0 6px
+    color-mix(in srgb, var(--success) 55%, transparent);
+
+  color: var(--text) !important;
 }
 
 .ws-rolls-dialog .ws-familiar-vision {
@@ -187,7 +189,7 @@
   gap: 6px;
   padding: 6px;
   margin-block: 6px;
-  border: 1px solid #398b52;
+  border: 1px solid var(--success);
   border-radius: 6px;
   background: var(--surface);
 }
@@ -477,11 +479,11 @@
   align-items: center;
   justify-content: center;
   width: auto;
-  min-width: 20px;
-  height: 20px;
+  min-width: var(--ws-hit-min, 24px);
+  height: var(--ws-hit-min, 24px);
   min-height: 0;
   padding: 0 2px;
-  font-size: 11px;
+  font-size: calc(9.5px * var(--ws-type-scale, 1.15));
   list-style: none;
   cursor: pointer;
 }
@@ -525,4 +527,36 @@
   .ws-companion-effects-more[open]
   .ws-companion-effects-collapse {
   display: inline;
+}
+
+/* Focusable companion effect icons; names are printed in the extra list. */
+.ws-rolls-dialog .ws-companion-effects .ws-companion-effect {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: auto;
+  min-width: var(--ws-hit-min, 24px);
+  height: auto;
+  min-height: var(--ws-hit-min, 24px);
+  padding: 1px;
+  cursor: help;
+}
+
+.ws-rolls-dialog .ws-companion-effects .ws-companion-effect:focus-visible {
+  outline: var(--ws-focus-width, 2px) solid var(--accent);
+  outline-offset: var(--ws-focus-offset, 2px);
+}
+
+.ws-rolls-dialog .ws-companion-effects .ws-companion-effect-name {
+  width: auto;
+  height: auto;
+  min-width: 0;
+  padding-inline: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: max(var(--ws-text-min), calc(9px * var(--ws-type-scale, 1.15)));
+  overflow-wrap: anywhere;
 }

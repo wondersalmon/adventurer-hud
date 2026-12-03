@@ -14,6 +14,10 @@ const REFRESH_PRIORITY = Object.freeze({
   full: 4
 });
 const renderedMarkup = new WeakMap();
+// Search panel -> query and markup of the results it currently shows. Typing
+// only needs a new render when the query changed, and the previous results are
+// compared against this string instead of being serialized again.
+const renderedSearch = new WeakMap();
 
 export function refreshHudShell(shell, body, { syncLayout } = {}) {
   if (!shell) return;
@@ -159,23 +163,28 @@ export function refreshHudView({
   ) {
     const panel = shell.querySelector(".ws-global-search");
     if (panel) {
-      const template = document.createElement("template");
-      template.innerHTML = renderers.search();
-      const next = template.content.querySelector(".ws-search-results");
-      const previous = panel.querySelector(".ws-search-results");
       const input = panel.querySelector('[data-action="searchitems"]');
       if (input && input.value !== hudState.searchQuery)
         input.value = hudState.searchQuery;
       panel
         .querySelector('[data-action="clearsearch"]')
         ?.toggleAttribute("hidden", !hudState.searchQuery);
-      if (previous?.outerHTML !== next?.outerHTML) {
+      const shown = renderedSearch.get(panel);
+      // Repeated input events for the same query (IME, paste) change nothing.
+      if (shown?.query === hudState.searchQuery) return;
+      const template = shell.ownerDocument.createElement("template");
+      template.innerHTML = renderers.search();
+      const next = template.content.querySelector(".ws-search-results");
+      const previous = panel.querySelector(".ws-search-results");
+      const markup = next?.outerHTML;
+      if ((shown ? shown.markup : previous?.outerHTML) !== markup) {
         beforeReplace?.();
         if (previous && next) previous.replaceWith(next);
         else if (next) panel.append(next);
         else previous?.remove();
         renderedMarkup.delete(shell);
       }
+      renderedSearch.set(panel, { query: hudState.searchQuery, markup });
       // Keep the input node, selection and IME session throughout typing.
       return;
     }
@@ -208,7 +217,7 @@ export function refreshHudView({
         restore();
         return;
       }
-      const template = document.createElement("template");
+      const template = shell.ownerDocument.createElement("template");
       template.innerHTML = markup;
       const sections = [
         ...template.content.querySelectorAll(".ws-combat-category-section")

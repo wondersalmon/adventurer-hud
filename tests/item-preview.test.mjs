@@ -28,6 +28,14 @@ function fixture(t, options = {}) {
   const { document, window: view } = installDom();
   view.innerWidth = 900;
   view.innerHeight = 600;
+  globalThis.foundry = {
+    ...globalThis.foundry,
+    utils: {
+      ...globalThis.foundry?.utils,
+      cleanHTML: html =>
+        String(html).replace(/<script[\s\S]*?<\/script>|\son\w+="[^"]*"/gi, "")
+    }
+  };
   const create = document.createElement.bind(document);
   t.mock.method(document, "createElement", tag => {
     const node = create(tag);
@@ -136,6 +144,36 @@ test("preview enriches only after hover delay, escapes names and preserves enric
     popup.id
   );
   assert.deepEqual(f.errors, []);
+});
+
+test("enriched description HTML is sanitized before it reaches the DOM", async t => {
+  const f = fixture(t, {
+    enrich: async () => '<p onclick="steal()">Text<script>steal()</script></p>'
+  });
+  f.event("a", "mouseover");
+  t.mock.timers.tick(400);
+  await settle();
+  const body = f.element.querySelector(".ws-item-preview-body");
+  assert.equal(body.querySelector("script"), null);
+  assert.equal(body.querySelector("p").getAttribute("onclick"), null);
+});
+
+test("Escape closes only the topmost open layer", async t => {
+  const f = fixture(t);
+  const { openEscapeLayer, closeEscapeLayer } =
+    await import("../scripts/hud/escape-layers.js");
+  f.event("a", "mouseover");
+  t.mock.timers.tick(400);
+  await settle();
+  assert.ok(f.element.querySelector(".ws-item-preview"));
+  const other = {};
+  openEscapeLayer(other);
+  const press = () => f.event("a", "keydown", { key: "Escape" });
+  assert.equal(press().defaultPrevented, false);
+  assert.ok(f.element.querySelector(".ws-item-preview"));
+  closeEscapeLayer(other);
+  assert.equal(press().defaultPrevented, true);
+  assert.equal(f.element.querySelector(".ws-item-preview"), null);
 });
 
 test("leaving before delay avoids enrichment and hover cannot use the item", async t => {

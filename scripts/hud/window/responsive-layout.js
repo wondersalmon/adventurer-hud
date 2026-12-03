@@ -1,5 +1,24 @@
-import { bindPlayerDivider } from "./column-divider.js";
+import { bindPlayerDivider, setDividerValues } from "./column-divider.js";
 import { synchronizeStatusLayout } from "./status-layout.js";
+
+// Geometry shared with styles/responsive.css (.ws-player-layout.ws-player-columns):
+// grid-template-columns: var(--ws-player-left-width, clamp(210px, 48%, 400px)) 8px 1fr;
+// column-gap: 6px; padding: 8px 6px 6px. Change both places together.
+export const PLAYER_DIVIDER_WIDTH = 8;
+export const PLAYER_COLUMN_SPACING = 6;
+export const PLAYER_COLUMN_GAP =
+  PLAYER_DIVIDER_WIDTH + 2 * PLAYER_COLUMN_SPACING;
+export const PLAYER_VIEW_PADDING = 2 * PLAYER_COLUMN_SPACING;
+export const PLAYER_DEFAULT_RATIO = 0.48;
+export const PLAYER_MIN_RESIZED_INFO = 210;
+export const PLAYER_MAX_INFO = 400;
+
+const dividerLabel = view => {
+  if (view?.dataset.dividerLabel) return view.dataset.dividerLabel;
+  const key = "ADVENTURER_HUD.Labels.ResizeColumns";
+  const label = globalThis.game?.i18n?.localize?.(key);
+  return label && label !== key ? label : "";
+};
 
 export function applyPlayerLayout(view, columns) {
   view?.classList.toggle("ws-player-columns", columns);
@@ -34,15 +53,14 @@ export function applyPlayerLayout(view, columns) {
     }
   }
   if (view && !view.querySelector(".ws-column-divider")) {
-    const divider = view.ownerDocument.createElement("button");
-    divider.type = "button";
+    // A focusable splitter is a role="separator" with a value range; a native
+    // button cannot carry that role.
+    const divider = view.ownerDocument.createElement("div");
     divider.className = "ws-column-divider";
+    divider.tabIndex = -1;
     divider.setAttribute("role", "separator");
     divider.setAttribute("aria-orientation", "vertical");
-    divider.setAttribute(
-      "aria-label",
-      view.dataset.dividerLabel || "Resize columns"
-    );
+    divider.setAttribute("aria-label", dividerLabel(view));
     view.append(divider);
   }
   const initiative = view?.querySelector(".ws-header-initiative");
@@ -83,10 +101,6 @@ export function applyPlayerLayout(view, columns) {
 }
 
 const fontMetrics = new WeakMap();
-const PLAYER_COLUMN_GAP = 20;
-const PLAYER_VIEW_PADDING = 12;
-const PLAYER_DEFAULT_RATIO = 0.48;
-const PLAYER_MIN_RESIZED_INFO = 210;
 
 /** Content minima use the selected text scale and installed font metrics. */
 export function playerColumnMinimums(view) {
@@ -158,21 +172,20 @@ export function synchronizePlayerLayout(
       mode === "auto"
         ? `clamp(${leftMinimum}px, ${safeRatio * 100}%, calc(100% - ${minima.right + PLAYER_COLUMN_GAP}px))`
         : safeRatio === 0.52
-          ? "clamp(210px, 52%, min(400px, calc(100% - 232px)))"
-          : `clamp(210px, ${safeRatio * 100}%, calc(100% - 232px))`
+          ? `clamp(${PLAYER_MIN_RESIZED_INFO}px, 52%, min(${PLAYER_MAX_INFO}px, calc(100% - 232px)))`
+          : `clamp(${PLAYER_MIN_RESIZED_INFO}px, ${safeRatio * 100}%, calc(100% - 232px))`
     );
     const divider = view.querySelector(".ws-column-divider");
     const pinned = panel?.classList.contains("ws-pinned");
-    divider.setAttribute("aria-valuenow", String(Math.round(safeRatio * 100)));
-    divider.setAttribute(
-      "aria-valuemin",
-      String(
-        Math.ceil(
-          (PLAYER_MIN_RESIZED_INFO / (view.clientWidth || width || 1)) * 100
-        )
+    const span = view.clientWidth || width || 1;
+    setDividerValues(divider, {
+      now: safeRatio * 100,
+      min: (PLAYER_MIN_RESIZED_INFO / span) * 100,
+      max: Math.min(
+        70,
+        ((span - minima.right - PLAYER_COLUMN_GAP) / span) * 100
       )
-    );
-    divider.setAttribute("aria-valuemax", "70");
+    });
     divider.setAttribute("aria-disabled", String(Boolean(pinned || !columns)));
     divider.tabIndex = columns && !pinned ? 0 : -1;
     const header = view.querySelector('[data-exploration-default="true"]');

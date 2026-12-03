@@ -200,7 +200,7 @@ export const CARD_DETAIL_GROUPS = Object.freeze({
 export const CARD_DETAIL_FIELDS = Object.freeze(
   Object.values(CARD_DETAIL_GROUPS).flat()
 );
-export const CARD_DETAIL_PRESETS = Object.freeze({
+const CARD_DETAIL_PRESETS = Object.freeze({
   off: [],
   basic: [...CARD_DETAIL_GROUPS.roll, ...CARD_DETAIL_GROUPS.damage],
   all: CARD_DETAIL_FIELDS
@@ -785,26 +785,6 @@ export const getConfigureSettingGroups = (isGM = false) => {
   };
 };
 
-export const CONFIGURE_SECTION_LABELS = Object.freeze({
-  [SETTINGS.language]: "Settings.Sections.Display",
-  [SETTINGS.accentPreset]: "Settings.Sections.Accent",
-  [SETTINGS.showVisualEffects]: "Settings.Sections.Feedback",
-  [SETTINGS.autoOpenHud]: "Settings.Sections.Opening",
-  [SETTINGS.autoUpdateActor]: "Settings.Sections.Actor",
-  [SETTINGS.slidePanel]: "Settings.Sections.Closing",
-  [SETTINGS.autoScrollExpanded]: "Settings.Sections.Navigation",
-  [SETTINGS.separateModeSizes]: "Settings.Sections.Dimensions",
-  [SETTINGS.showActivityPicker]: "Settings.Groups.itemUse.Name",
-  [SETTINGS.playerFooter]: "Settings.Sections.Controls",
-  [SETTINGS.statusFilter]: "Settings.Sections.Effects",
-  [SETTINGS.showCompanions]: "Settings.Sections.Companions",
-  [SETTINGS.familiarVision2024]: "Settings.Sections.Senses",
-  [SETTINGS.companionAutoFocus]: "Settings.Sections.Focus",
-  [SETTINGS.gmEnabled]: "Settings.Groups.gmWindow.Name",
-  gmSelectionMode: "Settings.Groups.gmSelection.Name",
-  gmActionDisplay: "Settings.Groups.gmActions.Name"
-});
-
 export const getSettingsViewDefinitions = () => ({
   ...SETTING_DEFINITIONS,
   gmSelectionMode: {
@@ -826,7 +806,7 @@ export const getSettingsViewDefinitions = () => ({
   }
 });
 
-export const getAdvancedSettingGroups = () => ({
+const getAdvancedSettingGroups = () => ({
   behavior: [SETTINGS.autoUpdateActor, SETTINGS.closeOnEscape],
   windowLayout: [
     SETTINGS.debugWindowSize,

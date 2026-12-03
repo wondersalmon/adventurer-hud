@@ -1,6 +1,42 @@
+/*
+ * Shared design tokens (raw values only: tokens that contain var() resolve where
+ * they are declared, so scale-dependent calc() stays at the use site).
+ *
+ * Layer scale, low to high:
+ *   below -1 | raised 1 | sticky 2 | sticky-footer 3 | dropdown 4 | overlay 5
+ *   | tools 20 | popover 100 | preview 10000
+ *
+ * Breakpoints (container queries cannot read custom properties, so the numeric
+ * values are repeated in @container conditions; keep this table in sync):
+ *   compact  <= 390px  (ws-rolls: single column, tight padding)
+ *   narrow   <= 449px  (ws-rolls: compact controls) ; 440/450 settings-local
+ *   medium   >= 740px  (ws-rolls: roster/secondary columns)
+ *   wide     >= 900px  (ws-rolls: three-column GM layout)
+ * Component-local thresholds (220, 285, 340, 380, 400, 520, 560, 650) stay next
+ * to the component they size and name their own container.
+ */
+:root {
+  --ws-z-below: -1;
+  --ws-z-raised: 1;
+  --ws-z-sticky: 2;
+  --ws-z-sticky-footer: 3;
+  --ws-z-dropdown: 4;
+  --ws-z-overlay: 5;
+  --ws-z-tools: 20;
+  --ws-z-popover: 100;
+  --ws-z-preview: 10000;
+  --ws-focus-width: 2px;
+  --ws-focus-offset: 2px;
+  --ws-text-min: 10px;
+  --ws-hit-min: 24px;
+  --ws-brand-accent: #c19a58;
+  --ws-brand-accent-light: #79551c;
+  --ws-turn-accent: #e87c32;
+}
+
 .ws-rolls-dialog {
   --ws-text-font: arial, helvetica, sans-serif;
-  --ws-window-accent: var(--ws-accent-dark, #c19a58);
+  --ws-window-accent: var(--ws-accent-dark, var(--ws-brand-accent));
   --color-scrollbar: var(--ws-window-accent);
 
   min-width: 270px;
@@ -39,9 +75,12 @@
 
 .ws-rolls-dialog.ws-unconscious .window-header,
 .ws-rolls-dialog.ws-unconscious
-  .ws-view
+  .ws-view:not(:has(.ws-death-roll, .ws-death-outcome)),
+.ws-rolls-dialog.ws-unconscious
+  .ws-view:has(.ws-death-roll, .ws-death-outcome)
   > :not(:has(.ws-death-roll, .ws-death-outcome)),
 .ws-rolls-dialog.ws-unconscious
+  .ws-view:has(.ws-death-roll, .ws-death-outcome)
   .ws-player-info
   > :not(:has(.ws-death-roll, .ws-death-outcome)),
 .ws-rolls-dialog.ws-unconscious .ws-health-button,
@@ -213,9 +252,12 @@
   --surface: color-mix(in srgb, var(--text) 6%, transparent);
   --hover: color-mix(in srgb, var(--text) 12%, transparent);
   --subtle: color-mix(in srgb, var(--text) 9%, transparent);
-  --accent: var(--ws-accent-dark, #c19a58);
-  --accent-highlight: var(--ws-accent-dark, #c19a58);
-  --accent-bg: var(--ws-accent-bg-dark, rgb(193 154 88 / 0.12));
+  --accent: var(--ws-accent-dark, var(--ws-brand-accent));
+  --accent-highlight: var(--ws-accent-dark, var(--ws-brand-accent));
+  --accent-bg: var(
+    --ws-accent-bg-dark,
+    color-mix(in srgb, var(--ws-brand-accent) 12%, transparent)
+  );
   --success: #79a866;
   --success-bg: rgb(121 168 102 / 0.13);
   --warning: #d4b34f;
@@ -251,19 +293,23 @@
   overflow: visible;
 }
 
-.ws-rolls-dialog.ws-font-small :is(.ws-view, .ws-player-frame) {
+.ws-rolls-dialog.ws-font-small
+  :is(.ws-view, .ws-player-frame, .ws-player-footer, .ws-dice-tray) {
   --ws-user-type-scale: 1;
 }
 
-.ws-rolls-dialog.ws-font-medium :is(.ws-view, .ws-player-frame) {
+.ws-rolls-dialog.ws-font-medium
+  :is(.ws-view, .ws-player-frame, .ws-player-footer, .ws-dice-tray) {
   --ws-user-type-scale: 1.15;
 }
 
-.ws-rolls-dialog.ws-font-large :is(.ws-view, .ws-player-frame) {
+.ws-rolls-dialog.ws-font-large
+  :is(.ws-view, .ws-player-frame, .ws-player-footer, .ws-dice-tray) {
   --ws-user-type-scale: 1.3;
 }
 
-.ws-rolls-dialog.ws-font-extralarge :is(.ws-view, .ws-player-frame) {
+.ws-rolls-dialog.ws-font-extralarge
+  :is(.ws-view, .ws-player-frame, .ws-player-footer, .ws-dice-tray) {
   --ws-user-type-scale: 1.5;
 }
 
@@ -309,7 +355,7 @@
 
 .ws-rolls-dialog .ws-actor-quick-controls .ws-rest-controls span {
   display: inline;
-  font-size: calc(8px * var(--ws-type-scale));
+  font-size: max(var(--ws-text-min), calc(8px * var(--ws-type-scale)));
   overflow-wrap: anywhere;
 }
 
@@ -467,18 +513,19 @@
 }
 
 .ws-rolls-dialog .ws-header-control span {
-  font-size: calc(7.5px * var(--ws-type-scale));
+  font-size: max(var(--ws-text-min), calc(7.5px * var(--ws-type-scale)));
   font-weight: 800;
   letter-spacing: 0.04em;
 }
 
 .ws-rolls-dialog .ws-inspiration.ws-active {
-  border-color: color-mix(
+  --ws-button-line: color-mix(
     in srgb,
     var(--accent-highlight) 65%,
     transparent
-  ) !important;
-  background: var(--accent-bg) !important;
+  );
+  --ws-button-bg: var(--accent-bg);
+
   color: var(--accent) !important;
 }
 
@@ -495,7 +542,7 @@
 
 .ws-rolls-dialog .ws-header-initiative span {
   color: var(--muted);
-  font-size: calc(8px * var(--ws-type-scale));
+  font-size: max(var(--ws-text-min), calc(8px * var(--ws-type-scale)));
   font-weight: 800;
 }
 
@@ -506,18 +553,18 @@
 }
 
 .ws-rolls-dialog .ws-header-initiative.ws-unrolled {
-  border-color: color-mix(
+  --ws-button-line: color-mix(
     in srgb,
     var(--accent-highlight) 70%,
     transparent
-  ) !important;
-  background: var(--accent-bg) !important;
-  box-shadow: 0 0 0 1px
-    color-mix(in srgb, var(--accent-highlight) 16%, transparent) !important;
+  );
+  --ws-button-bg: var(--accent-bg);
+  --ws-button-shadow: 0 0 0 1px
+    color-mix(in srgb, var(--accent-highlight) 16%, transparent);
 }
 
 .ws-rolls-dialog.ws-effects-disabled .ws-header-initiative.ws-unrolled {
-  box-shadow: none !important;
+  --ws-button-shadow: none;
 }
 
 .ws-rolls-dialog .ws-header-initiative:not(.ws-unrolled):disabled {
@@ -539,7 +586,7 @@
   text-align: center;
   overflow: hidden;
   color: var(--muted);
-  font-size: calc(7.5px * var(--ws-type-scale));
+  font-size: max(var(--ws-text-min), calc(7.5px * var(--ws-type-scale)));
   font-weight: 700;
   letter-spacing: 0.06em;
   text-overflow: ellipsis;
@@ -548,13 +595,54 @@
 }
 
 /* Shared buttons */
+
+/*
+ * Button surfaces keep !important so Foundry's own button rules never win, but
+ * every variant only sets the --ws-button-* inputs below (no !important). The
+ * properties are registered non-inheriting so nested controls do not pick up a
+ * parent variant.
+ */
+@property --ws-button-line {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --ws-button-line-top {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --ws-button-bg {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --ws-button-bw {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --ws-button-radius {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --ws-button-shadow {
+  syntax: "*";
+  inherits: false;
+}
+
 .ws-rolls-dialog .ws-button {
   appearance: none;
   margin: 0;
-  border: 1px solid var(--line) !important;
-  border-radius: 7px !important;
-  background: var(--surface) !important;
-  box-shadow: none !important;
+  border: var(--ws-button-bw, 1px) solid var(--ws-button-line, var(--line)) !important;
+  border-top-color: var(
+    --ws-button-line-top,
+    var(--ws-button-line, var(--line))
+  ) !important;
+  border-radius: var(--ws-button-radius, 7px) !important;
+  background: var(--ws-button-bg, var(--surface)) !important;
+  box-shadow: var(--ws-button-shadow, none) !important;
   color: var(--text) !important;
   cursor: pointer;
   transition:
@@ -564,12 +652,13 @@
 }
 
 .ws-rolls-dialog .ws-button:hover {
-  background: var(--hover) !important;
-  border-color: color-mix(
+  --ws-button-bg: var(--hover);
+  --ws-button-line: color-mix(
     in srgb,
     var(--accent-highlight) 48%,
     transparent
-  ) !important;
+  );
+
   transform: translateY(-1px);
 }
 
@@ -583,8 +672,8 @@
 }
 
 .ws-rolls-dialog .ws-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--ws-focus-width, 2px) solid var(--accent);
+  outline-offset: var(--ws-focus-offset, 2px);
 }
 
 .ws-rolls-dialog .ws-button:disabled {
@@ -594,8 +683,8 @@
 }
 
 .ws-rolls-dialog .ws-button:disabled:hover {
-  background: var(--surface) !important;
-  border-color: var(--line) !important;
+  --ws-button-bg: var(--surface);
+  --ws-button-line: var(--line);
 }
 
 .ws-rolls-dialog .ws-divider {
@@ -617,7 +706,12 @@
   --color-text-secondary: #625d53;
   --background: #f5f1e8;
   --color-cool-5: #f5f1e8;
-  --ws-window-accent: var(--ws-accent-light, #79551c);
+  --ws-window-accent: var(--ws-accent-light, var(--ws-brand-accent-light));
+  --ws-chrome-line: #9c9385;
+  --ws-chrome-surface: #e9e4da;
+  --ws-close-color: #8f2f28;
+  --ws-close-line: #a13b34;
+  --ws-close-bg: rgb(161 59 52 / 0.12);
 
   color: var(--color-text-primary);
   background: var(--background);
@@ -656,9 +750,12 @@
   --surface: #e9e4da;
   --hover: #ddd6c8;
   --subtle: #e1dace;
-  --accent: var(--ws-accent-light, #79551c);
-  --accent-highlight: var(--ws-accent-light, #c19a58);
-  --accent-bg: var(--ws-accent-bg-light, rgb(193 154 88 / 0.12));
+  --accent: var(--ws-accent-light, var(--ws-brand-accent-light));
+  --accent-highlight: var(--ws-accent-light, var(--ws-brand-accent-light));
+  --accent-bg: var(
+    --ws-accent-bg-light,
+    color-mix(in srgb, var(--ws-brand-accent-light) 12%, transparent)
+  );
   --success: #386329;
   --warning: #795b0a;
   --danger: #a13b34;
@@ -666,20 +763,20 @@
 
 .ws-rolls-dialog:is(.ws-theme-light, [data-ws-auto-theme="light"])
   .window-header {
-  border-bottom: 1px solid #9c9385;
+  border-bottom: 1px solid var(--ws-chrome-line);
 }
 
 .ws-rolls-dialog:is(.ws-theme-light, [data-ws-auto-theme="light"]) .ws-nav {
-  border-color: var(--line) !important;
-  background: var(--surface) !important;
+  --ws-button-line: var(--line);
+  --ws-button-bg: var(--surface);
 }
 
 .ws-rolls-dialog:is(.ws-theme-light, [data-ws-auto-theme="light"])
   .window-header
   :is(button, .window-title) {
-  color: #292722 !important;
+  color: var(--color-text-primary) !important;
 
-  --button-text-color: #292722;
+  --button-text-color: var(--color-text-primary);
 
   text-shadow: none;
 }
@@ -687,23 +784,23 @@
 .ws-rolls-dialog:is(.ws-theme-light, [data-ws-auto-theme="light"])
   .window-header
   button {
-  border: 1px solid #9c9385;
-  background: #e9e4da;
+  border: 1px solid var(--ws-chrome-line);
+  background: var(--ws-chrome-surface);
 }
 
 .ws-rolls-dialog:is(.ws-theme-light, [data-ws-auto-theme="light"])
   .controls-dropdown {
-  color: #292722 !important;
-  background: #f5f1e8 !important;
-  border: 1px solid #9c9385;
+  color: var(--color-text-primary) !important;
+  background: var(--background) !important;
+  border: 1px solid var(--ws-chrome-line);
 }
 
 .ws-rolls-dialog:is(.ws-theme-light, [data-ws-auto-theme="light"])
   .controls-dropdown
   :is(button, .control) {
-  color: #292722 !important;
+  color: var(--color-text-primary) !important;
 
-  --button-text-color: #292722;
+  --button-text-color: var(--color-text-primary);
 
   text-shadow: none;
 }
@@ -764,8 +861,8 @@
 .ws-rolls-dialog
   .window-header
   :is(button.header-control, button.icon, button[data-action]):focus-visible {
-  outline: 2px solid var(--ws-window-accent);
-  outline-offset: 2px;
+  outline: var(--ws-focus-width, 2px) solid var(--ws-window-accent);
+  outline-offset: var(--ws-focus-offset, 2px);
 }
 
 .ws-rolls-dialog
@@ -803,9 +900,9 @@
 }
 
 .ws-rolls-dialog .window-header [data-action="close"]:hover {
-  color: #f0aaa1 !important;
-  border-color: #b96b63;
-  background: rgb(185 107 99 / 0.15);
+  color: var(--ws-close-color, #f0aaa1) !important;
+  border-color: var(--ws-close-line, #b96b63);
+  background: var(--ws-close-bg, rgb(185 107 99 / 0.15));
 }
 
 .ws-rolls-dialog .ws-inventory-summary {
@@ -916,7 +1013,7 @@
 
 .ws-rolls-dialog .ws-inventory-stat small {
   color: var(--muted);
-  font-size: calc(8px * var(--ws-type-scale));
+  font-size: max(var(--ws-text-min), calc(8px * var(--ws-type-scale)));
 }
 
 .ws-rolls-dialog
@@ -924,9 +1021,11 @@
   > .ws-header-end-turn {
   gap: 5px;
   padding: 5px 8px;
-  border-color: #e87c32 !important;
-  background: color-mix(in srgb, #e87c32 18%, var(--surface)) !important;
-  color: color-mix(in srgb, #e87c32 80%, var(--text)) !important;
+
+  --ws-button-line: var(--ws-turn-accent);
+  --ws-button-bg: color-mix(in srgb, var(--ws-turn-accent) 18%, var(--surface));
+
+  color: color-mix(in srgb, var(--ws-turn-accent) 80%, var(--text)) !important;
 }
 
 .ws-rolls-dialog .ws-header-end-turn > span {
@@ -954,13 +1053,15 @@
   padding: 0;
   height: auto;
   min-height: 0;
-  border: 0 !important;
-  background: transparent !important;
+
+  --ws-button-bw: 0;
+  --ws-button-bg: transparent;
+
   transform: none;
 }
 
 .ws-rolls-dialog.ws-theme-graphite {
-  --ws-graphite-accent: var(--ws-accent-dark, #c19a58);
+  --ws-graphite-accent: var(--ws-accent-dark, var(--ws-brand-accent));
   --background: color-mix(in srgb, var(--ws-graphite-accent) 3%, #19181f);
   --color-cool-5: var(--background);
   --color-text-primary: #f0efed;
@@ -1068,7 +1169,7 @@
 
 @keyframes ws-turn-soft {
   40% {
-    box-shadow: 0 0 0 2px var(--ws-palette-accent, #c19a58);
+    box-shadow: 0 0 0 2px var(--ws-palette-accent, var(--ws-brand-accent));
   }
 }
 
@@ -1127,8 +1228,10 @@
 .ws-rolls-dialog button.ws-inventory-summary-content.ws-button {
   padding: 0;
   min-height: 0;
-  border: 0 !important;
-  background: transparent !important;
+
+  --ws-button-bw: 0;
+  --ws-button-bg: transparent;
+
   transform: none;
 }
 
@@ -1261,6 +1364,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--ws-text-font);
-  font-size: 11px;
+  font-size: calc(9.5px * var(--ws-type-scale, 1.15));
   color: var(--ws-palette-text);
 }

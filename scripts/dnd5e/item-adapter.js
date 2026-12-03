@@ -4,6 +4,7 @@ import {
   isPreparedSpell,
   itemActivation,
   itemActivities,
+  findActivity,
   itemRangeData,
   itemUsesData,
   itemUseState,
@@ -388,9 +389,7 @@ export const dnd5eItems = {
     });
   },
   itemAttackBonus(item, activityId = null) {
-    const activity = activityId
-      ? itemActivities(item).find(a => a.id === activityId)
-      : itemActivities(item).find(a => a.type === "attack");
+    const activity = findActivity(item, activityId, "attack");
     return (
       activity?.labels?.toHit ??
       (!activityId ? (item.labels?.toHit ?? item.labels?.modifier) : "") ??
@@ -398,9 +397,7 @@ export const dnd5eItems = {
     );
   },
   itemSaveDc(item, activityId = null) {
-    const activity = activityId
-      ? itemActivities(item).find(a => a.id === activityId)
-      : itemActivities(item).find(a => a.type === "save");
+    const activity = findActivity(item, activityId, "save");
     return activity?.save?.dc?.value ?? "";
   },
   itemDamageTypes(item, activityId = null) {

@@ -3,9 +3,10 @@
     <legend>{{integritySectionLabel}}</legend>
     <p class="hint">{{intro}}</p>
     <p
-      class="ws-integrity-result"
+      class="ws-integrity-result {{busyClass}}"
       data-integrity-status="{{summarySeverity}}"
       role="status"
+      aria-busy="{{busy}}"
     >{{summary}}</p>
     {{#if checks.length}}<ul class="ws-integrity-results">{{#each checks}}<li
             class="ws-integrity-result"
@@ -81,10 +82,7 @@
     <div class="ws-sc-diagnostics" data-sc-integration-status role="status">
       <strong>{{scIntegrationLabel}}</strong>
       <p>{{scIntegrationState}}</p>
-      <p>Adventurer HUD:
-        {{scIntegration.hudVersion}}
-        · SC:
-        {{scIntegration.scVersion}}</p>
+      <p>{{scIntegrationVersions}}</p>
       <p>{{scApiLabel}}: {{scIntegrationApi}}</p>
     </div>
     <label class="ws-diagnostic-comment">{{commentLabel}}<textarea
@@ -168,9 +166,14 @@
       >{{resetSettingsLabel}}</button>
       {{#if isGM}}<button
           type="button"
+          class="ws-button-danger"
           data-action="resetgm"
         >{{resetGmLabel}}</button>{{/if}}
-      <button type="button" data-action="resetall">{{resetAllLabel}}</button>
+      <button
+        type="button"
+        class="ws-button-danger"
+        data-action="resetall"
+      >{{resetAllLabel}}</button>
     </div>
   </details>
   {{#unless embedded}}<footer class="form-footer ws-troubleshooting-footer">

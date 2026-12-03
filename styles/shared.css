@@ -41,14 +41,16 @@
 .ws-rolls-dialog .ws-ability-roll.ws-button {
   height: auto;
   min-width: 0;
-  min-height: 22px;
+  min-height: var(--ws-hit-min, 24px);
   padding: 2px 3px;
   display: flex;
   align-items: center;
   gap: 2px;
-  border-color: transparent !important;
-  background: transparent !important;
-  font-size: calc(8.5px * var(--ws-type-scale));
+
+  --ws-button-line: transparent;
+  --ws-button-bg: transparent;
+
+  font-size: max(var(--ws-text-min), calc(8.5px * var(--ws-type-scale)));
   text-transform: uppercase;
 }
 
@@ -58,13 +60,14 @@
 }
 
 .ws-rolls-dialog .ws-ability-roll.ws-button:hover {
-  background: var(--hover) !important;
+  --ws-button-bg: var(--hover);
+
   transform: none;
 }
 
 .ws-rolls-dialog .ws-ability-roll + .ws-ability-roll {
-  border-top: 1px solid var(--line) !important;
-  border-radius: 0 !important;
+  --ws-button-line-top: var(--line);
+  --ws-button-radius: 0;
 }
 
 .ws-rolls-dialog .ws-ability-roll strong {
@@ -132,8 +135,9 @@
   align-items: center;
   justify-content: flex-start;
   text-align: left;
-  border-color: transparent !important;
-  background: transparent !important;
+
+  --ws-button-line: transparent;
+  --ws-button-bg: transparent;
 }
 
 .ws-rolls-dialog .ws-mode-link > span {
@@ -147,7 +151,9 @@
 
 .ws-rolls-dialog .ws-mode-link.ws-active:disabled {
   opacity: 1;
-  background: var(--accent-bg) !important;
+
+  --ws-button-bg: var(--accent-bg);
+
   color: var(--accent) !important;
 }
 
@@ -160,8 +166,9 @@
   align-items: center;
   justify-content: space-between;
   text-align: left;
-  border-color: transparent !important;
-  background: transparent !important;
+
+  --ws-button-line: transparent;
+  --ws-button-bg: transparent;
 }
 
 .ws-rolls-dialog .ws-nav-main,
@@ -348,7 +355,7 @@
   justify-content: center;
   gap: 4px 10px;
   color: var(--muted);
-  font-size: calc(8.5px * var(--ws-type-scale));
+  font-size: max(var(--ws-text-min), calc(8.5px * var(--ws-type-scale)));
   line-height: 1.2;
 }
 
@@ -429,7 +436,7 @@
   align-items: center;
   gap: 2px;
   min-width: 0;
-  font-size: 11px;
+  font-size: calc(9.5px * var(--ws-type-scale, 1.15));
   z-index: 1;
 }
 
@@ -565,14 +572,15 @@
 
 .ws-rolls-dialog .ws-axis-resize:focus-visible {
   background: var(--accent);
-  outline: 1px solid var(--accent);
+  outline: var(--ws-focus-width, 2px) solid var(--accent);
+  outline-offset: 0;
 }
 
 .ws-rolls-dialog .ws-dice-tray {
-  --ws-type-scale: var(--ws-user-type-scale, 1.15);
+  --ws-type-scale: var(--ws-custom-type-scale, var(--ws-user-type-scale, 1.15));
 
   position: absolute;
-  z-index: 20;
+  z-index: var(--ws-z-tools, 20);
   box-sizing: border-box;
   padding: 8px;
   overflow: auto;
@@ -653,8 +661,8 @@
 
 .ws-rolls-dialog .ws-dice-tray .ws-button:focus-visible,
 .ws-rolls-dialog .ws-dice-tray input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--ws-focus-width, 2px) solid var(--accent);
+  outline-offset: var(--ws-focus-offset, 2px);
 }
 
 .ws-rolls-dialog .ws-dice-tray label {
@@ -1100,8 +1108,8 @@
 }
 
 .ws-rolls-dialog [data-dice-tray="mimic"]:focus-visible {
-  outline: 2px solid var(--ws-accent);
-  outline-offset: 2px;
+  outline: var(--ws-focus-width, 2px) solid var(--ws-accent);
+  outline-offset: var(--ws-focus-offset, 2px);
   border-radius: 3px;
 }
 
@@ -1240,4 +1248,43 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 5px;
+}
+
+/* Dice tray roll-mode group (add / fast / advantage / disadvantage). */
+.ws-rolls-dialog .ws-dice-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 72px), 1fr));
+  gap: 4px;
+}
+
+.ws-rolls-dialog .ws-dice-modes .ws-button {
+  min-width: var(--ws-hit-min, 24px);
+  min-height: 32px;
+  padding: 4px 6px;
+  font-size: max(var(--ws-text-min), calc(9px * var(--ws-type-scale)));
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ws-rolls-dialog .ws-dice-modes .ws-button[aria-pressed="true"] {
+  --ws-button-line: var(--accent);
+  --ws-button-bg: var(--accent-bg);
+
+  color: var(--accent) !important;
+}
+
+/* Touch hint line inside the shortcuts strip. */
+.ws-rolls-dialog .ws-shortcuts .ws-shortcuts-touch {
+  flex: 1 1 100%;
+  justify-content: center;
+  white-space: normal;
+  text-align: center;
+}
+
+/* Destructive action buttons inside the HUD use the themed danger tokens. */
+.ws-rolls-dialog .ws-button.ws-button-danger {
+  --ws-button-line: var(--danger);
+  --ws-button-bg: color-mix(in srgb, var(--danger) 14%, var(--surface));
+
+  color: var(--danger) !important;
 }

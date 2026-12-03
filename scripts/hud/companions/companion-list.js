@@ -145,9 +145,11 @@ export function renderCompanionList({
       const tooltip = ambiguous
         ? ""
         : `<strong>${escapeHTML(name)}</strong>${hoverEffects.length ? `<div class="ws-gm-hover-effects">${hoverEffects.map(effect => `<span><img src="${escapeHTML(effect.img ?? effect.icon ?? "icons/svg/aura.svg")}" alt=""><span>${escapeHTML(game.i18n.localize(effect.name ?? effect.label ?? effect.id))}</span></span>`).join("")}</div>` : `<div>${t("GM.NoEffects")}</div>`}`;
-      const effectMarkup = effect => {
+      // Focusable, so names reach keyboard and screen-reader users; the extra
+      // list also prints them for touch, where title and hover do not exist.
+      const effectMarkup = (effect, showName = false) => {
         const label = game.i18n.localize(effect.name ?? effect.label ?? "");
-        return `<span role="img" title="${escapeHTML(label)}" aria-label="${escapeHTML(label)}"><img src="${escapeHTML(effect.img ?? effect.icon ?? "icons/svg/aura.svg")}" alt=""></span>`;
+        return `<span class="ws-companion-effect" role="img" tabindex="0" title="${escapeHTML(label)}" aria-label="${escapeHTML(label)}"><img src="${escapeHTML(effect.img ?? effect.icon ?? "icons/svg/aura.svg")}" alt="">${showName ? `<span class="ws-companion-effect-name" aria-hidden="true">${escapeHTML(label)}</span>` : ""}</span>`;
       };
       return `<article class="ws-companion-card"><div class="ws-companion-row">
       <button type="button" class="ws-companion-open ws-button ${initiative.isTurn ? "ws-companion-turn" : ""} ${tokenInitiatives.some(state => (state.sc ? state.sc.canRoll : state.value == null)) ? "ws-companion-unrolled" : ""}" data-action="opencompanion" ${address} ${actor ? "" : "disabled"} ${tooltip ? `data-tooltip="${escapeHTML(tooltip)}" data-tooltip-class="ws-gm-effects-tooltip"` : ""} title="${escapeHTML(name)} · ${status}${initiative.isTurn ? ` · ${t("Companions.Turn")}` : ""}" aria-description="${t("Companions.HealHint")}" aria-label="${escapeHTML(name)}${initiative.isTurn ? ` · ${t("Companions.Turn")}` : ""}">
@@ -156,7 +158,19 @@ export function renderCompanionList({
       </button>
       <div class="ws-companion-controls">
         ${scControls}
-        ${effects.length ? `<div class="ws-companion-effects" role="group" aria-label="${t("Companions.Effects")}: ${escapeHTML(name)}">${effects.slice(0, 3).map(effectMarkup).join("")}<details class="ws-companion-effects-more" ${effects.length <= 3 ? "hidden" : ""} data-companion-effects="${escapeHTML(entry.uuid)}"><summary class="ws-button" data-companion-effects-toggle="${escapeHTML(entry.uuid)}" aria-label="${t("Companions.Effects")}: ${escapeHTML(name)}"><b class="ws-companion-effects-count">+${Math.max(0, effects.length - 3)}</b><b class="ws-companion-effects-collapse" aria-hidden="true">−</b></summary><div class="ws-companion-effects-extra">${effects.slice(3).map(effectMarkup).join("")}</div></details></div>` : ""}
+        ${
+          effects.length
+            ? `<div class="ws-companion-effects" role="group" aria-label="${t("Companions.Effects")}: ${escapeHTML(name)}">${effects
+                .slice(0, 3)
+                .map(effect => effectMarkup(effect))
+                .join(
+                  ""
+                )}<details class="ws-companion-effects-more" ${effects.length <= 3 ? "hidden" : ""} data-companion-effects="${escapeHTML(entry.uuid)}"><summary class="ws-button" data-companion-effects-toggle="${escapeHTML(entry.uuid)}" aria-label="${t("Companions.Effects")}: ${escapeHTML(name)}"><b class="ws-companion-effects-count">+${Math.max(0, effects.length - 3)}</b><b class="ws-companion-effects-collapse" aria-hidden="true">−</b></summary><div class="ws-companion-effects-extra">${effects
+                .slice(3)
+                .map(effect => effectMarkup(effect, true))
+                .join("")}</div></details></div>`
+            : ""
+        }
         ${combatMode ? `<button type="button" class="ws-button ws-companion-initiative" data-action="companioninitiative" ${address} title="${t("Labels.Initiative")}: ${initiativeLabel}" aria-label="${t("Labels.Initiative")}: ${escapeHTML(name)}. ${tokenInitiatives.length && rollState.value != null ? `${escapeHTML(rollState.value)}. ` : ""}${initiativeLabel}" ${!rolling && tokenInitiatives.some(state => state.canRoll) ? "" : "disabled"}>${rollState.sc && !rollState.sc.usesInitiative ? `<strong>—</strong>` : tokenInitiatives.length && rollState.value != null ? `<strong>${escapeHTML(rollState.value)}</strong>` : '<i class="fa-solid fa-dice-d20" aria-hidden="true"></i>'}</button>` : ""}
         ${
           scene

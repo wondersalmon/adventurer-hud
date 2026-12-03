@@ -1,6 +1,11 @@
 // @ts-check
 import { hudSceneTokens } from "./token-focus.js";
 import { reportFailure } from "../diagnostics.js";
+import {
+  closeEscapeLayer,
+  handleEscapeLayer,
+  openEscapeLayer
+} from "./escape-layers.js";
 
 /** Current visible native targets, with exact scene/document/placeable identity. */
 export function hudTargets() {
@@ -133,6 +138,7 @@ export function createTargetSelection({ isCurrent }) {
     const selection = pending;
     if (!selection) return null;
     pending = null;
+    closeEscapeLayer(selection);
     for (const [hook, id] of selection.ids) selection.hooks.off(hook, id);
     selection.controls.removeEventListener?.("activate", selection.onActivate);
     selection.document.removeEventListener("keydown", selection.onEscape, true);
@@ -198,10 +204,11 @@ export function createTargetSelection({ isCurrent }) {
             !targeting(selection)
           )
             return;
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          clear();
-          restore(selection);
+          // Only the topmost open HUD layer reacts to a single Escape.
+          handleEscapeLayer(event, selection, () => {
+            clear();
+            restore(selection);
+          });
         }
       };
       pending = selection;
@@ -227,6 +234,7 @@ export function createTargetSelection({ isCurrent }) {
         }
         controls.addEventListener?.("activate", selection.onActivate);
         document.addEventListener("keydown", selection.onEscape, true);
+        openEscapeLayer(selection);
       } catch (error) {
         if (pending === selection) {
           clear();

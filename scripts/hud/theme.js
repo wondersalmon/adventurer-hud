@@ -281,6 +281,9 @@ export function synchronizeHudTypography(
     for (const name of Array.from(element.classList))
       if (name.startsWith("ws-font-")) element.classList.remove(name);
     element.classList.add(`ws-font-${String(size).toLowerCase()}`);
+    // Set on the application element; every descendant (view, player frame
+    // and footer) inherits it, so styles must not redefine --ws-type-scale
+    // without falling back to var(--ws-custom-type-scale).
     if (
       size === "custom" &&
       Number.isFinite(Number(pixels)) &&

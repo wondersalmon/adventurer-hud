@@ -77,8 +77,9 @@
   justify-content: space-between;
   text-align: left;
   line-height: 1.2;
-  border-color: var(--line) !important;
-  background: var(--surface) !important;
+
+  --ws-button-line: var(--line);
+  --ws-button-bg: var(--surface);
 }
 
 .ws-rolls-dialog
@@ -112,7 +113,8 @@
 }
 
 .ws-rolls-dialog .ws-player-columns .ws-exploration-section > .ws-active {
-  background: var(--accent-bg) !important;
+  --ws-button-bg: var(--accent-bg);
+
   color: var(--accent) !important;
 }
 
@@ -154,7 +156,7 @@
 
 .ws-rolls-dialog .ws-player-columns.ws-combat-view .ws-combat-filter {
   padding: 6px 5px;
-  font-size: calc(8px * var(--ws-type-scale));
+  font-size: max(var(--ws-text-min), calc(8px * var(--ws-type-scale)));
   letter-spacing: 0.02em;
 }
 
@@ -265,7 +267,7 @@
 .ws-rolls-dialog .ws-actor-proficiency {
   flex: 0 0 auto;
   color: var(--accent);
-  font-size: calc(7.5px * var(--ws-type-scale));
+  font-size: max(var(--ws-text-min), calc(7.5px * var(--ws-type-scale)));
   white-space: nowrap;
 }
 
@@ -318,7 +320,7 @@
 }
 
 .ws-rolls-dialog .ws-exploration-rests .ws-header-control span {
-  font-size: calc(8px * var(--ws-type-scale));
+  font-size: max(var(--ws-text-min), calc(8px * var(--ws-type-scale)));
   overflow-wrap: anywhere;
 }
 
@@ -333,8 +335,8 @@
 .ws-rolls-dialog:not(.ws-effects-disabled)
   .ws-player-initiative-slot
   > .ws-header-initiative {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--line)) !important;
-  box-shadow: 0 0 7px rgb(242 108 35 / 0.18) !important;
+  --ws-button-line: color-mix(in srgb, var(--accent) 50%, var(--line));
+  --ws-button-shadow: 0 0 7px rgb(242 108 35 / 0.18);
 }
 
 .ws-rolls-dialog .ws-player-secondary-speed {
@@ -366,6 +368,14 @@
   align-items: stretch;
 }
 
+/* The player divider is a role="separator" div; GM and extra dividers may
+ * still be native buttons and need the border/padding reset. */
+.ws-rolls-dialog .ws-gm-column-divider,
+.ws-rolls-dialog .ws-extra-column-divider {
+  padding: 0;
+  border: 0;
+}
+
 .ws-rolls-dialog .ws-player-columns > .ws-column-divider,
 .ws-rolls-dialog .ws-gm-column-divider,
 .ws-rolls-dialog .ws-extra-column-divider {
@@ -376,8 +386,6 @@
   width: 100%;
   margin: 0;
   height: 100%;
-  padding: 0;
-  border: 0;
   border-radius: 4px;
   background: linear-gradient(
     to right,
@@ -527,7 +535,8 @@
 }
 
 .ws-rolls-dialog .ws-column-divider:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: var(--ws-focus-width, 2px) solid var(--accent);
+  outline-offset: calc(var(--ws-focus-width, 2px) * -1);
 }
 
 .ws-rolls-dialog.ws-pinned .ws-column-divider {
@@ -544,7 +553,7 @@
 
 .ws-rolls-dialog .ws-player-frame {
   --ws-user-type-scale: 1.15;
-  --ws-type-scale: var(--ws-user-type-scale);
+  --ws-type-scale: var(--ws-custom-type-scale, var(--ws-user-type-scale));
 
   height: 100%;
   min-height: 0;
@@ -554,11 +563,12 @@
 }
 
 .ws-rolls-dialog .ws-player-footer {
+  --ws-type-scale: var(--ws-custom-type-scale, var(--ws-user-type-scale, 1.15));
+
   position: relative;
   min-width: 0;
   display: flex;
   flex-wrap: nowrap;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 4px 8px;

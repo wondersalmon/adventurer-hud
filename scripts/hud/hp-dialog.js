@@ -18,19 +18,20 @@ export function createHpDialogController({
   const openHpDialog = () => {
     if (disposed) return;
     if (currentDialog) return currentDialog;
+    const escapeHTML = foundry.utils.escapeHTML;
     const hp = adapter.combatStats(actor).hp;
     const content = document.createElement("div");
     content.innerHTML = `
       <div class="ws-hp-dialog-content">
         <label>
-          <span>${t("Combat.HP")}</span>
+          <span>${escapeHTML(t("Combat.HP"))}</span>
           <input type="text" name="value" placeholder="${Number(hp.value ?? 0)}" inputmode="numeric" pattern="[+-]?[0-9]+" autocomplete="off">
         </label>
         <label>
-          <span>${t("Combat.TempHP")}</span>
+          <span>${escapeHTML(t("Combat.TempHP"))}</span>
           <input type="text" name="temp" placeholder="${Number(hp.temp ?? 0)}" inputmode="numeric" pattern="[+-]?[0-9]+" autocomplete="off">
         </label>
-        <small>${t("Combat.HPInputHint")}</small>
+        <small>${escapeHTML(t("Combat.HPInputHint"))}</small>
       </div>
     `;
 

@@ -1,4 +1,15 @@
 import { MODULE_ID } from "./module-id.js";
+import { HUD_LANGUAGE_NAMES } from "./settings-schema.js";
+
+/** Languages with their own packaged release notes; others show English. */
+const CHANGELOG_FILES = Object.freeze({
+  en: "CHANGELOG.md",
+  ru: "CHANGELOG.ru.md"
+});
+
+/** Any supported interface language; unknown values fall back to English. */
+const normalizeChangelogLanguage = language =>
+  Object.hasOwn(HUD_LANGUAGE_NAMES, language) ? language : "en";
 
 /** Render the changelog's inline Markdown without inserting document HTML. */
 function appendChangelogText(node, text) {
@@ -65,12 +76,13 @@ export class ChangelogSettingsController {
     this.version = version;
     this.t = t;
     this.onError = onError;
-    this.language = language === "ru" ? "ru" : "en";
+    this.language = normalizeChangelogLanguage(language);
     this.disposed = false;
     this.abort = null;
     this.loading = null;
     this.loaded = false;
     this.languageSelect = root.querySelector("[data-changelog-language]");
+    this.note = root.querySelector("[data-changelog-note]");
     this.synchronizeLanguageSelect();
     this.languageListener = () => this.setLanguage(this.languageSelect.value);
     this.languageSelect?.addEventListener("change", this.languageListener);
@@ -83,9 +95,19 @@ export class ChangelogSettingsController {
   synchronizeLanguageSelect() {
     for (const option of this.languageSelect?.options ?? [])
       option.selected = option.value === this.language;
+    this.updateNote();
+  }
+  /** Explain that languages without their own notes show English. */
+  updateNote() {
+    if (!this.note) return;
+    const fallback = !Object.hasOwn(CHANGELOG_FILES, this.language);
+    this.note.hidden = !fallback;
+    this.note.textContent = fallback
+      ? this.t("Settings.Changelog.Fallback")
+      : "";
   }
   setLanguage(language) {
-    const next = language === "ru" ? "ru" : "en";
+    const next = normalizeChangelogLanguage(language);
     if (this.disposed || next === this.language) return this.loading;
     this.language = next;
     this.synchronizeLanguageSelect();
@@ -103,7 +125,7 @@ export class ChangelogSettingsController {
     try {
       const response = await fetch(
         foundry.utils.getRoute(
-          `modules/${MODULE_ID}/CHANGELOG${this.language === "ru" ? ".ru" : ""}.md`
+          `modules/${MODULE_ID}/${CHANGELOG_FILES[this.language] ?? CHANGELOG_FILES.en}`
         ),
         { signal: abort.signal }
       );

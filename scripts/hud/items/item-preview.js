@@ -1,3 +1,9 @@
+import {
+  closeEscapeLayer,
+  handleEscapeLayer,
+  openEscapeLayer
+} from "../escape-layers.js";
+
 /**
  * Read-only descriptions, with independent movable pinned views.
  * @param {{element: HTMLElement, getItem: (id: string) => any, enrich: (item: any) => Promise<string>, enabled: () => boolean, isActive: () => boolean, t: (key: string) => string, onError: (error: unknown) => void, delay?: number}} options
@@ -25,6 +31,8 @@ export function createItemPreview({
   let drag = null;
   let disposed = false,
     restoringFocus = false;
+  /** Escape layer shared with the other HUD overlays. */
+  const layer = {};
   const clearTimer = () => {
     clearTimeout(timer);
     timer = null;
@@ -51,6 +59,7 @@ export function createItemPreview({
       entry.anchor.setAttribute("aria-describedby", described.join(" "));
     else entry.anchor.removeAttribute("aria-describedby");
     entry.popup?.remove();
+    if (!entries().some(other => other.popup)) closeEscapeLayer(layer);
   };
   const closeActive = () => {
     clearTimer();
@@ -215,7 +224,7 @@ export function createItemPreview({
       const body = doc.createElement("div");
       body.className = "ws-item-preview-body";
       // Native TextEditor enrichment preserves document-relative links.
-      if (html?.trim()) body.innerHTML = html;
+      if (html?.trim()) body.innerHTML = foundry.utils.cleanHTML(html);
       else body.textContent = t("Combat.NoDescription");
       popup.append(header);
       if (card.dataset.unprepared === "true") {
@@ -230,6 +239,7 @@ export function createItemPreview({
         popup
       );
       popup.showPopover?.();
+      openEscapeLayer(layer);
       card.setAttribute(
         "aria-describedby",
         [card.getAttribute("aria-describedby"), entry.id]
@@ -298,13 +308,12 @@ export function createItemPreview({
       position(entry);
       return;
     }
-    if (event.key === "Escape" && entries().length) {
-      event.preventDefault();
-      event.stopPropagation();
-      const closing = entry ?? active ?? [...locked].at(-1);
-      remove(closing);
-      restoreFocus(closing.anchor);
-    }
+    if (event.key === "Escape" && entries().length)
+      handleEscapeLayer(event, layer, () => {
+        const closing = entry ?? active ?? [...locked].at(-1);
+        remove(closing);
+        restoreFocus(closing.anchor);
+      });
   };
   const down = event => {
     const entry = previewFor(event.target);
@@ -371,6 +380,7 @@ export function createItemPreview({
     dispose() {
       disposed = true;
       close();
+      closeEscapeLayer(layer);
       observer?.disconnect();
       for (const [type, handler] of listeners)
         element.removeEventListener(type, handler);

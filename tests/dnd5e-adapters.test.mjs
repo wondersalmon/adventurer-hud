@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { actorDeathData } from "../scripts/dnd5e/actor-data.js";
-import { itemRangeData } from "../scripts/dnd5e/items.js";
+import { findActivity, itemRangeData } from "../scripts/dnd5e/items.js";
 import { dnd5eAdapter } from "../scripts/dnd5e/index.js";
 
 test("AC attribution delegates to the native sheet without opening it or rolling", async () => {
@@ -335,4 +335,23 @@ test("sharing a D&D item posts its description card without using the item", asy
     1
   );
   assert.equal(cards, 1);
+});
+
+test("findActivity selects by id, or by fallback type only when no id is given", () => {
+  const attack = { id: "a1", type: "attack" };
+  const save = { id: "s1", type: "save" };
+  const item = {
+    system: {
+      activities: new Map([
+        ["a1", attack],
+        ["s1", save]
+      ])
+    }
+  };
+  assert.equal(findActivity(item, "s1"), save);
+  assert.equal(findActivity(item, "s1", "attack"), save);
+  assert.equal(findActivity(item, "missing", "attack"), undefined);
+  assert.equal(findActivity(item, null, "attack"), attack);
+  assert.equal(findActivity(item, null), undefined);
+  assert.equal(findActivity({ system: {} }, "a1"), undefined);
 });

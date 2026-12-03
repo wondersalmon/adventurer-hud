@@ -310,7 +310,8 @@ export function bindGmActorDrop({
     ) ?? root.querySelector(".ws-gm-combat");
   const start = event => {
     dragged = root.contains(event.target) ? false : payload(event);
-    // Capture also handles sources that fill the native payload and stop bubbling.
+    // Registered once, in the capture phase, so sources that fill the native
+    // payload and stop bubbling are still observed.
     if (drop.enabled() && dragged !== false && (!dragged || supported(dragged)))
       show(destination());
     else clear();
@@ -358,7 +359,6 @@ export function bindGmActorDrop({
     }
     finish();
   };
-  document.addEventListener("dragstart", start);
   document.addEventListener("dragstart", start, true);
   document.addEventListener("dragover", discover);
   document.addEventListener("dragend", finish);
@@ -374,7 +374,6 @@ export function bindGmActorDrop({
     dispose() {
       finish();
       drop.dispose();
-      document.removeEventListener("dragstart", start);
       document.removeEventListener("dragstart", start, true);
       document.removeEventListener("dragover", discover);
       document.removeEventListener("dragend", finish);
