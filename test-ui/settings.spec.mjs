@@ -429,7 +429,7 @@ for (const language of ["en", "ru"]) {
             .locator(".adventurer-hud-settings")
             .evaluate(n => (n.style.fontSize = "20px"));
           for (const label of await page
-            .locator(".ws-settings-nav button:visible span")
+            .locator(".ws-settings-nav button:visible span:not(.ws-sr-only)")
             .all()) {
             expect(
               await label.evaluate(n => n.scrollWidth <= n.clientWidth + 1)

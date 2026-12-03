@@ -24,7 +24,19 @@ for (const language of ["en", "ru"]) {
       for (const width of [360, 820]) {
         await page.setViewportSize({ width: width + 30, height: 760 });
         await page.setContent(
-          `<style>body{font:14px Arial;margin:10px}*{box-sizing:border-box}${css}</style><section class="adventurer-hud-settings" style="width:${width}px;height:680px"><div class="window-content">${template({ groups: [], changelogLabel: label, changelogLanguageLabel: languageLabel, theme, idPrefix: "test" })}</div></section>`
+          `<style>body{font:14px Arial;margin:10px}*{box-sizing:border-box}${css}</style><section class="adventurer-hud-settings" style="width:${width}px;height:680px"><div class="window-content">${template(
+            {
+              groups: [],
+              changelogLabel: label,
+              changelogLanguageLabel: languageLabel,
+              changelogLanguages: [
+                { value: "en", label: "English" },
+                { value: "ru", label: "Русский" }
+              ],
+              theme,
+              idPrefix: "test"
+            }
+          )}</div></section>`
         );
         await page
           .locator('[data-settings-panel="changelog"]')
