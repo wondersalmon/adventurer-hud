@@ -45,6 +45,7 @@
 }
 
 .ws-rolls-dialog .ws-companion-row {
+  container-name: ws-companion-row;
   container-type: inline-size;
   min-width: 0;
   display: grid;
@@ -371,10 +372,11 @@
   border: 2px solid var(--accent);
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: 0 0 4px rgb(232 179 64 / 0.3);
+  box-shadow: 0 0 6px rgb(232 179 64 / 0.45);
   animation: ws-companion-turn-glow 1.6s ease-in-out infinite;
 }
 
+/* Opacity only: the pulse stays on the compositor instead of repainting a shadow. */
 @keyframes ws-companion-turn-glow {
   0%,
   100% {
@@ -383,18 +385,11 @@
 
   50% {
     opacity: 1;
-    box-shadow: 0 0 8px rgb(232 179 64 / 0.6);
   }
 }
 
 .ws-rolls-dialog.ws-effects-disabled .ws-companion-turn::after {
   animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ws-rolls-dialog .ws-companion-turn::after {
-    animation: none;
-  }
 }
 
 .ws-companion-picker-fields {
@@ -479,13 +474,22 @@
   align-items: center;
   justify-content: center;
   width: auto;
-  min-width: var(--ws-hit-min, 24px);
-  height: var(--ws-hit-min, 24px);
+  position: relative;
+  min-width: 20px;
+  height: 20px;
   min-height: 0;
   padding: 0 2px;
   font-size: calc(9.5px * var(--ws-type-scale, 1.15));
   list-style: none;
   cursor: pointer;
+}
+
+/* Visual size stays 20px; the pseudo-element extends the pointer target to 24px. */
+.ws-rolls-dialog .ws-companion-effects-more summary::after,
+.ws-rolls-dialog .ws-companion-effects .ws-companion-effect::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
 }
 
 .ws-rolls-dialog .ws-companion-effects-more summary::-webkit-details-marker {
@@ -511,7 +515,7 @@
   margin-block-start: 4px;
 }
 
-@container (max-width: 220px) {
+@container ws-companion-row (max-width: 220px) {
   .ws-rolls-dialog .ws-companion-controls,
   .ws-rolls-dialog .ws-companion-effects {
     gap: 1px;
@@ -531,17 +535,22 @@
 
 /* Focusable companion effect icons; names are printed in the extra list. */
 .ws-rolls-dialog .ws-companion-effects .ws-companion-effect {
+  position: relative;
   box-sizing: border-box;
+  display: block;
+  cursor: help;
+}
+
+.ws-rolls-dialog
+  .ws-companion-effects
+  .ws-companion-effect:has(.ws-companion-effect-name) {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 4px;
   width: auto;
-  min-width: var(--ws-hit-min, 24px);
   height: auto;
-  min-height: var(--ws-hit-min, 24px);
+  min-height: 20px;
   padding: 1px;
-  cursor: help;
 }
 
 .ws-rolls-dialog .ws-companion-effects .ws-companion-effect:focus-visible {

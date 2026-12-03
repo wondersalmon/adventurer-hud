@@ -110,6 +110,8 @@ export function createIntegrityApplication({
                 }
               });
             } catch (error) {
+              // A reset already in progress owns the settings; nothing changed.
+              if (error?.message === "panel-replacement-busy") return;
               const partial =
                 error instanceof SettingsSaveError &&
                 error.rollbackFailedKeys.length > 0;

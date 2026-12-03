@@ -202,34 +202,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ws-rolls-dialog.ws-damage-flash,
-  .ws-rolls-dialog.ws-heal-flash {
-    animation: none;
-  }
-
-  .ws-rolls-dialog.ws-initiative-flash {
-    animation: none;
-  }
-
-  .ws-rolls-dialog.ws-turn-arrival,
-  .ws-rolls-dialog.ws-turn-arrival:not(
-      .ws-player-mode,
-      .ws-heal-flash,
-      .ws-damage-flash
-    ) {
-    animation: none;
-  }
-
-  .ws-rolls-dialog.ws-initiative-rolled .ws-header-initiative,
-  .ws-rolls-dialog.ws-initiative-rolled .ws-header-initiative strong,
-  .ws-rolls-dialog.ws-hp-feedback .ws-health-button::after,
-  .ws-rolls-dialog.ws-hp-feedback .ws-health-fill,
-  .ws-rolls-dialog.ws-hp-feedback .ws-health-temp-fill {
-    animation: none;
-  }
-}
-
 .ws-rolls-dialog .window-content {
   min-height: 0;
   overflow: hidden auto !important;
@@ -246,9 +218,9 @@
   --text: var(--color-text-primary, #e6e6df);
   --muted: var(
     --color-text-secondary,
-    color-mix(in srgb, var(--text) 64%, transparent)
+    color-mix(in srgb, var(--text) 78%, transparent)
   );
-  --line: color-mix(in srgb, var(--text) 18%, transparent);
+  --line: color-mix(in srgb, var(--text) 46%, transparent);
   --surface: color-mix(in srgb, var(--text) 6%, transparent);
   --hover: color-mix(in srgb, var(--text) 12%, transparent);
   --subtle: color-mix(in srgb, var(--text) 9%, transparent);
@@ -1074,7 +1046,7 @@
 }
 
 .ws-rolls-dialog.ws-theme-graphite :is(.ws-shell, .ws-dice-tray) {
-  --line: #48464e;
+  --line: color-mix(in srgb, var(--text) 50%, var(--background));
   --surface: color-mix(in srgb, var(--ws-graphite-accent) 6%, #2d2c33);
   --hover: color-mix(in srgb, var(--ws-graphite-accent) 12%, #2d2c33);
   --subtle: var(--ws-graphite-sidebar);
@@ -1101,7 +1073,11 @@
 .ws-rolls-dialog[data-ws-palette] :is(.ws-shell, .ws-dice-tray) {
   --text: var(--ws-palette-text);
   --muted: var(--ws-palette-muted);
-  --line: var(--ws-palette-border);
+  --line: color-mix(
+    in srgb,
+    var(--ws-palette-text) 58%,
+    var(--ws-palette-background)
+  );
   --surface: var(--ws-palette-card);
   --subtle: var(--ws-palette-group);
   --hover: var(--ws-palette-hover);
@@ -1111,6 +1087,38 @@
   --success: var(--ws-palette-success);
   --warning: var(--ws-palette-warning);
   --danger: var(--ws-palette-danger);
+}
+
+/*
+ * Border strength needed for 3:1 against background, card and group surfaces
+ *: dark 43%, graphite
+ * 48%, light 55%, pearl 57%. Custom palettes are best-effort at 70%.
+ */
+.ws-rolls-dialog[data-ws-palette="dark"],
+.ws-rolls-dialog[data-ws-palette="dark"] :is(.ws-shell, .ws-dice-tray) {
+  --line: color-mix(
+    in srgb,
+    var(--ws-palette-text) 46%,
+    var(--ws-palette-background)
+  );
+}
+
+.ws-rolls-dialog[data-ws-palette="graphite"],
+.ws-rolls-dialog[data-ws-palette="graphite"] :is(.ws-shell, .ws-dice-tray) {
+  --line: color-mix(
+    in srgb,
+    var(--ws-palette-text) 52%,
+    var(--ws-palette-background)
+  );
+}
+
+.ws-rolls-dialog[data-ws-palette="custom"],
+.ws-rolls-dialog[data-ws-palette="custom"] :is(.ws-shell, .ws-dice-tray) {
+  --line: color-mix(
+    in srgb,
+    var(--ws-palette-text) 70%,
+    var(--ws-palette-background)
+  );
 }
 
 .ws-rolls-dialog[data-ws-palette]
@@ -1195,13 +1203,6 @@
   animation: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ws-rolls-dialog[data-turn-animation].ws-turn-arrival,
-  .ws-rolls-dialog.ws-turn-soft {
-    animation: none;
-  }
-}
-
 .ws-rolls-dialog .ws-inventory-summary-content {
   display: flex;
   flex-wrap: wrap;
@@ -1243,7 +1244,7 @@
 
 .ws-rolls-dialog .ws-rat-memory {
   position: fixed;
-  z-index: 100;
+  z-index: var(--ws-z-popover, 100);
   inset: auto;
   width: calc(100vw - 16px);
   max-height: calc(100vh - 16px);

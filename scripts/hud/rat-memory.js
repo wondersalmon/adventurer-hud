@@ -105,7 +105,7 @@ export function bindRatMemory({ app, t, isActive = () => app.rendered }) {
         event.stopPropagation();
         open = !open;
         sync();
-        if (open) openEscapeLayer(layer);
+        if (open) openEscapeLayer(layer, () => close(true));
         if (open)
           panel?.querySelector('[data-memory-action="settings"]')?.focus();
       });

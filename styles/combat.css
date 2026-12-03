@@ -121,6 +121,7 @@
 }
 
 .ws-rolls-dialog .ws-combat-stats {
+  container-name: ws-combat-stats;
   container-type: inline-size;
   display: grid;
   grid-template-columns: repeat(var(--ws-stat-columns, 3), minmax(0, 1fr));
@@ -185,7 +186,7 @@
   position: absolute;
   top: -13px;
   right: 3px;
-  z-index: 1;
+  z-index: var(--ws-z-raised, 1);
   padding: 2px 5px;
   border-radius: 4px;
   background: var(--surface);
@@ -285,7 +286,7 @@
 .ws-rolls-dialog .ws-health-fill,
 .ws-rolls-dialog .ws-health-temp-fill {
   position: relative;
-  z-index: 1;
+  z-index: var(--ws-z-raised, 1);
   height: 100%;
   display: block;
   flex: 0 0 auto;
@@ -335,7 +336,7 @@
   display: none;
 }
 
-@container (max-width: 400px) {
+@container ws-combat-stats (max-width: 400px) {
   .ws-rolls-dialog .ws-combat-stat .ws-stat-label-full {
     display: none;
   }
@@ -731,7 +732,7 @@
 .ws-rolls-dialog .ws-spell-level-heading {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: var(--ws-z-sticky, 2);
   padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -864,7 +865,7 @@
   grid-column: 1;
   grid-row: 1;
   place-self: center end;
-  z-index: 1;
+  z-index: var(--ws-z-raised, 1);
   box-sizing: border-box;
   width: var(--ws-item-control-size);
   min-width: var(--ws-item-control-size);
@@ -1071,7 +1072,7 @@
   grid-column: 1;
   grid-row: 1;
   place-self: center end;
-  z-index: 1;
+  z-index: var(--ws-z-raised, 1);
   width: 28px;
   min-width: 28px;
   height: 28px;
@@ -1439,7 +1440,7 @@
   border-radius: 7px;
   padding: 6px;
   box-shadow: 0 -3px 8px rgb(0 0 0 / 0.2);
-  z-index: 3;
+  z-index: var(--ws-z-sticky-footer, 3);
 }
 
 .ws-rolls-dialog .ws-gm-dead .ws-gm-info > :not(.ws-gm-identity-actions),
@@ -1770,6 +1771,7 @@
   margin: 0;
   justify-content: center;
 
+  --ws-button-bw: 1px;
   --ws-button-line: var(--accent);
   --ws-button-bg: var(--accent-bg);
 }
@@ -2458,17 +2460,11 @@
   animation: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ws-rolls-dialog .ws-gm-start::after {
-    animation: none;
-  }
-}
-
 .ws-rolls-dialog .ws-item-preview {
   position: fixed;
   inset: auto;
   margin: 0;
-  z-index: 10000;
+  z-index: var(--ws-z-preview, 10000);
   box-sizing: border-box;
   max-width: calc(100vw - 16px);
   max-height: calc(100vh - 16px);
@@ -2761,7 +2757,7 @@
 .ws-gm-drop-hint {
   position: absolute;
   inset: 6px;
-  z-index: 5;
+  z-index: var(--ws-z-overlay, 5);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2810,7 +2806,7 @@
   grid-column: 1;
   grid-row: 1;
   place-self: start end;
-  z-index: 1;
+  z-index: var(--ws-z-raised, 1);
   box-sizing: border-box;
   width: var(--ws-item-control-size);
   min-width: var(--ws-item-control-size);
@@ -2933,6 +2929,15 @@
   text-align: center;
 }
 
+/* Keeps the hover tint on the underline now that the shorthand above wins. */
+.ws-rolls-dialog .ws-filter-tabs > button:hover:not(.ws-active) {
+  border-bottom-color: color-mix(
+    in srgb,
+    var(--accent-highlight) 48%,
+    transparent
+  ) !important;
+}
+
 .ws-rolls-dialog .ws-filter-tabs > button.ws-active {
   border-bottom-color: var(--accent) !important;
   background: transparent !important;
@@ -3038,19 +3043,6 @@
   100% {
     width: calc(var(--ws-hp-new-normal) + var(--ws-hp-new-temp));
     opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ws-rolls-dialog.ws-hp-feedback .ws-health-button::after,
-  .ws-rolls-dialog.ws-hp-feedback .ws-health-fill,
-  .ws-rolls-dialog.ws-hp-feedback .ws-health-temp-fill {
-    animation: none;
-  }
-
-  .ws-rolls-dialog.ws-hp-feedback .ws-health-track::before {
-    display: none;
-    animation: none !important;
   }
 }
 

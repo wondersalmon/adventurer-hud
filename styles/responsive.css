@@ -118,20 +118,6 @@
   color: var(--accent) !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ws-rolls-dialog .ws-status-new {
-    animation: none;
-  }
-
-  .ws-rolls-dialog .ws-button {
-    transition: none;
-  }
-
-  .ws-rolls-dialog .ws-button:hover {
-    transform: none;
-  }
-}
-
 .ws-rolls-dialog
   .ws-player-columns.ws-combat-view
   .ws-combat-actions
@@ -675,7 +661,7 @@
   position: absolute;
   inset-inline: 6px;
   top: calc(100% + 4px);
-  z-index: 4;
+  z-index: var(--ws-z-dropdown, 4);
   max-height: min(300px, 50vh);
   overflow: auto;
   padding: 8px;
@@ -784,7 +770,7 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--color-bg, #202025);
-  z-index: 2;
+  z-index: var(--ws-z-sticky, 2);
 }
 
 .ws-rolls-dialog .ws-footer-controls {
@@ -1032,4 +1018,64 @@
   .ws-player-footer
   :is(.ws-combat-statuses, .ws-recent-empty, .ws-header-end-turn) {
   grid-column: 1 / -1;
+}
+
+/*
+ * Reduced motion. One consolidated block, loaded last, so it wins ties against
+ * the rules that start these animations.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .ws-rolls-dialog.ws-damage-flash,
+  .ws-rolls-dialog.ws-heal-flash,
+  .ws-rolls-dialog.ws-initiative-flash,
+  .ws-rolls-dialog.ws-turn-arrival,
+  .ws-rolls-dialog.ws-turn-arrival:not(
+      .ws-player-mode,
+      .ws-heal-flash,
+      .ws-damage-flash
+    ),
+  .ws-rolls-dialog[data-turn-animation].ws-turn-arrival,
+  .ws-rolls-dialog.ws-turn-soft,
+  .ws-rolls-dialog.ws-initiative-rolled .ws-header-initiative,
+  .ws-rolls-dialog.ws-initiative-rolled .ws-header-initiative strong,
+  .ws-rolls-dialog.ws-hp-feedback .ws-health-button::after,
+  .ws-rolls-dialog.ws-hp-feedback .ws-health-fill,
+  .ws-rolls-dialog.ws-hp-feedback .ws-health-temp-fill,
+  .ws-rolls-dialog .ws-status-new,
+  .ws-rolls-dialog .ws-gm-start::after,
+  .ws-rolls-dialog .ws-companion-turn::after,
+  .ws-rolls-dialog .ws-tray-mimic .ws-tray-face,
+  .ws-rolls-dialog .ws-tray-nat20,
+  .ws-rolls-dialog .ws-tray-nat1 .ws-tray-face,
+  .ws-rolls-dialog .ws-tray-nat20 .ws-tray-fortune,
+  .ws-rolls-dialog .ws-tray-rune::before,
+  .ws-rolls-dialog .ws-tray-sparks,
+  .ws-status-busy::before {
+    animation: none;
+  }
+
+  .ws-rolls-dialog.ws-hp-feedback .ws-health-track::before,
+  .adventurer-hud-settings
+    .ws-hp-feedback[data-hp-animation="full"]
+    [data-preview-hp]::after {
+    display: none;
+    animation: none !important;
+  }
+
+  .ws-rolls-dialog .ws-button {
+    transition: none;
+  }
+
+  .ws-rolls-dialog .ws-button:hover {
+    transform: none;
+  }
+
+  .ws-rolls-dialog .ws-tray-nat20 {
+    outline: var(--ws-focus-width, 2px) solid #eec96c;
+    outline-offset: calc(var(--ws-focus-width, 2px) * -1);
+  }
+
+  .ws-rolls-dialog .ws-tray-nat20 .ws-tray-fortune {
+    opacity: 0.75;
+  }
 }

@@ -61,6 +61,12 @@ export function createItemPreview({
     entry.popup?.remove();
     if (!entries().some(other => other.popup)) closeEscapeLayer(layer);
   };
+  const closeTopPreview = () => {
+    const closing = [...entries()].reverse().find(entry => entry.popup);
+    if (!closing) return;
+    remove(closing);
+    restoreFocus(closing.anchor);
+  };
   const closeActive = () => {
     clearTimer();
     if (active) remove(active);
@@ -239,7 +245,7 @@ export function createItemPreview({
         popup
       );
       popup.showPopover?.();
-      openEscapeLayer(layer);
+      openEscapeLayer(layer, closeTopPreview, doc);
       card.setAttribute(
         "aria-describedby",
         [card.getAttribute("aria-describedby"), entry.id]

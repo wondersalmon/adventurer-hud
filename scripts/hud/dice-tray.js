@@ -339,7 +339,7 @@ export function bindDiceTray({ app, actor, t, isActive }) {
       <label class="ws-dice-visibility">${t("DiceTray.Visibility")}<select name="diceVisibility" data-dice-visibility aria-label="${t("DiceTray.Visibility")}">${messageModes.map(mode => `<option value="${mode}" ${mode === messageMode ? "selected" : ""}>${t(`DiceTray.Mode.${mode}`)}</option>`).join("")}</select></label>
       <div class="ws-dice-commands"><button type="button" class="ws-button" data-dice-tray="roll"><i class="fa-solid fa-dice-d20" aria-hidden="true"></i>${t("DiceTray.Roll")}</button></div><div data-dice-result role="status"></div>`;
     root.append(tray);
-    openEscapeLayer(layer);
+    openEscapeLayer(layer, () => close(true));
     tray.querySelector("input").value = extra;
     anchor.setAttribute("aria-expanded", "true");
     sync();
@@ -362,6 +362,7 @@ export function bindDiceTray({ app, actor, t, isActive }) {
             : dieMode;
       if (mode !== "add") {
         dieMode = "add";
+        sync();
         void roll(
           mode === "advantage"
             ? `2d${die}kh`
