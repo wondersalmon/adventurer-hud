@@ -1,5 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { loadHudModules } from "./module-fixture.mjs";
+import {
+  loadHudModules,
+  loadItemPreviewDependencies
+} from "./module-fixture.mjs";
 import { layoutFixture } from "./layout-fixture.mjs";
 import { fragment, itemRendererFixture } from "../tests/helpers/rendering.mjs";
 import { createItemPreview } from "../scripts/hud/items/item-preview.js";
@@ -180,6 +183,7 @@ test("description-off hints use separate keycaps and card shortcuts route one na
   await page.setContent(
     `<style>${fixture.baseline}\n${fixture.css}</style><main class="ws-rolls-dialog ws-theme-dark"><div class="ws-shell"><div data-description-item-id="sword"><button>Use Sword</button></div></div></main>`
   );
+  await loadItemPreviewDependencies(page);
   await page.addScriptTag({
     content:
       createItemPreview.toString() +

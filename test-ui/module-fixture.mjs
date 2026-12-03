@@ -28,3 +28,21 @@ export async function loadHudModules(page, modules) {
     { origin, modules }
   );
 }
+
+/**
+ * createItemPreview is injected through toString(), so its imports and the
+ * Foundry global must exist on the page: load the real escape-layer module
+ * and stub the HTML sanitizer.
+ */
+export async function loadItemPreviewDependencies(page) {
+  await loadHudModules(page, {
+    "hud/escape-layers.js": [
+      "closeEscapeLayer",
+      "handleEscapeLayer",
+      "openEscapeLayer"
+    ]
+  });
+  await page.evaluate(() => {
+    window.foundry = { utils: { cleanHTML: html => html } };
+  });
+}

@@ -365,7 +365,38 @@ test("Graphite uses Configure surfaces, shares accents and fully switches back t
         return {
           dark: root.classList.contains("ws-theme-dark"),
           auto: root.hasAttribute("data-ws-auto-theme"),
-          line: getComputedStyle(shell).getPropertyValue("--line").trim(),
+          lineContrast: (() => {
+            // --line is a color-mix; verify real contrast against the surface.
+            const probe = document.createElement("i");
+            probe.style.cssText =
+              "position:absolute;visibility:hidden;color:var(--line);background:var(--background)";
+            shell.append(probe);
+            const style = getComputedStyle(probe);
+            const read = value => {
+              const canvas = document.createElement("canvas");
+              canvas.width = canvas.height = 1;
+              const ctx = canvas.getContext("2d");
+              ctx.fillStyle = "#000";
+              ctx.fillRect(0, 0, 1, 1);
+              ctx.fillStyle = value;
+              ctx.fillRect(0, 0, 1, 1);
+              return [...ctx.getImageData(0, 0, 1, 1).data]
+                .slice(0, 3)
+                .map(channel => channel / 255)
+                .map(channel =>
+                  channel <= 0.03928
+                    ? channel / 12.92
+                    : ((channel + 0.055) / 1.055) ** 2.4
+                );
+            };
+            const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            const [a, b] = [
+              lum(read(style.color)),
+              lum(read(style.backgroundColor))
+            ].sort((x, y) => y - x);
+            probe.remove();
+            return (a + 0.05) / (b + 0.05) >= 3;
+          })(),
           text: getComputedStyle(root).color,
           accent: getComputedStyle(shell).getPropertyValue("--accent").trim(),
           overflow: root.scrollWidth > root.clientWidth + 1
@@ -374,7 +405,7 @@ test("Graphite uses Configure surfaces, shares accents and fully switches back t
       expect(result).toEqual({
         dark: true,
         auto: false,
-        line: "#48464e",
+        lineContrast: true,
         text: "rgb(240, 239, 237)",
         accent: "#5eead4",
         overflow: false

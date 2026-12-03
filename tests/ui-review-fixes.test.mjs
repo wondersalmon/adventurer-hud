@@ -223,14 +223,14 @@ test("dice tray ids are unique per instance and Escape yields to a newer layer",
   b.dispatch(b.anchor, "click");
   const second = b.root.querySelector("[data-dice-formula]");
   assert.notEqual(first.id, second.id);
-  // The second tray opened last, so Escape leaves the first one open.
+  // The second tray opened last, so Escape closes it first wherever the key
+  // was aimed, and the first tray stays open until the next press.
   const first_escape = a.dispatch(a.root, "keydown", { key: "Escape" });
-  assert.equal(first_escape.defaultPrevented, false);
+  assert.equal(first_escape.defaultPrevented, true);
   assert.ok(a.root.querySelector(".ws-dice-tray"));
+  assert.equal(b.root.querySelector(".ws-dice-tray"), null);
   const escape = b.dispatch(b.root, "keydown", { key: "Escape" });
   assert.equal(escape.defaultPrevented, true);
-  assert.equal(b.root.querySelector(".ws-dice-tray"), null);
-  a.dispatch(a.root, "keydown", { key: "Escape" });
   assert.equal(a.root.querySelector(".ws-dice-tray"), null);
   a.dispose();
   b.dispose();

@@ -1,4 +1,3 @@
-import { bindPlayerDivider } from "../scripts/hud/window/column-divider.js";
 import {
   expandedHudSection,
   revealHudSection
@@ -643,8 +642,11 @@ test("player divider drags and resizes by keyboard, preserves ratio and refuses 
   page
 }) => {
   await showPanel(page, "player-main", { width: 900, height: 650 });
+  await loadHudModules(page, {
+    "hud/window/column-divider.js": ["bindPlayerDivider"]
+  });
   await page.addScriptTag({
-    content: `${bindPlayerDivider.toString()};window.columnRatio=0.35;window.disposeDivider=bindPlayerDivider(document.querySelector('.ws-rolls-dialog'),{readRatio:()=>window.columnRatio,saveRatio:value=>window.columnRatio=value,isPinned:()=>document.querySelector('.ws-rolls-dialog').classList.contains('ws-pinned'),sync:()=>synchronizePlayerLayout(document,600,0,window.columnRatio)});`
+    content: `window.columnRatio=0.35;window.disposeDivider=bindPlayerDivider(document.querySelector('.ws-rolls-dialog'),{readRatio:()=>window.columnRatio,saveRatio:value=>window.columnRatio=value,isPinned:()=>document.querySelector('.ws-rolls-dialog').classList.contains('ws-pinned'),sync:()=>synchronizePlayerLayout(document,600,0,window.columnRatio)});`
   });
   const handle = page.locator(".ws-column-divider");
   const before = await page.locator(".ws-player-info").boundingBox();

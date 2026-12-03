@@ -325,3 +325,39 @@ test("enrichment failure is reported and dispose removes all event routes and ti
   await settle();
   assert.equal(f.errors.length, 1);
 });
+
+test("Escape closes preview layers from the document when focus is outside the HUD", async t => {
+  const f = fixture(t);
+  const { openEscapeLayer, closeEscapeLayer } =
+    await import("../scripts/hud/escape-layers.js");
+  f.event("a", "mouseover");
+  t.mock.timers.tick(400);
+  await settle();
+  f.element.querySelector(".ws-item-preview header button").click();
+  f.event("b", "mouseover");
+  t.mock.timers.tick(400);
+  await settle();
+  assert.equal(f.element.querySelectorAll(".ws-item-preview").length, 2);
+  const outside = f.document.createElement("canvas");
+  f.document.body.append(outside);
+  const press = () => {
+    const event = new f.document.defaultView.Event("keydown", {
+      bubbles: true,
+      cancelable: true
+    });
+    Object.assign(event, { key: "Escape" });
+    outside.dispatchEvent(event);
+    return event;
+  };
+  // A layer above the previews (without its own close callback) keeps priority.
+  const above = {};
+  openEscapeLayer(above);
+  assert.equal(press().defaultPrevented, false);
+  assert.equal(f.element.querySelectorAll(".ws-item-preview").length, 2);
+  closeEscapeLayer(above);
+  assert.equal(press().defaultPrevented, true);
+  assert.equal(f.element.querySelectorAll(".ws-item-preview").length, 1);
+  assert.equal(press().defaultPrevented, true);
+  assert.equal(f.element.querySelectorAll(".ws-item-preview").length, 0);
+  assert.equal(press().defaultPrevented, false);
+});

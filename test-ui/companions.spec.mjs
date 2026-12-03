@@ -1,6 +1,7 @@
 import { synchronizeStatusLayout } from "../scripts/hud/window/status-layout.js";
 import { applyPlayerLayout } from "../scripts/hud/window/responsive-layout.js";
 import { test, expect } from "@playwright/test";
+import { measureTextContrast } from "./contrast.mjs";
 import { layoutFixture } from "./layout-fixture.mjs";
 import { loadHudModules } from "./module-fixture.mjs";
 import { readFile } from "node:fs/promises";
@@ -555,6 +556,10 @@ test("shared familiar sight has a green pressed eye and accessible return contro
       '[data-action="companionvision"][aria-pressed="true"]'
     );
     await expect(eye).toHaveAttribute("aria-pressed", "true");
+    // Colors transition in; read them once the pressed state has settled.
+    await eye.evaluate(node =>
+      Promise.all(node.getAnimations().map(animation => animation.finished))
+    );
     const style = await eye.evaluate(node => {
       const css = getComputedStyle(node);
       return {
@@ -563,8 +568,25 @@ test("shared familiar sight has a green pressed eye and accessible return contro
         shadow: css.boxShadow
       };
     });
-    expect(style.color).toBe("rgb(216, 255, 222)");
-    expect(style.background).toBe("rgb(36, 91, 50)");
+    // Status colors come from the theme's success token: the pressed eye must
+    // read as green (not the neutral surface) and keep a glow.
+    const rgb = await page.evaluate(
+      colors =>
+        colors.map(value => {
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 1;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = value;
+          ctx.fillRect(0, 0, 1, 1);
+          return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        }),
+      [style.background]
+    );
+    const [red, green, blue] = rgb[0];
+    expect(green).toBeGreaterThan(red);
+    expect(green).toBeGreaterThan(blue);
+    // The pressed label must stay readable on its (composited) green surface.
+    expect((await measureTextContrast(eye)).ratio).toBeGreaterThanOrEqual(4.5);
     expect(style.shadow).not.toBe("none");
     await expect(
       page.locator('.ws-familiar-vision[role="status"]')
