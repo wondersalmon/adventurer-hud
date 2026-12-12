@@ -92,7 +92,10 @@ test("release workflow invokes the tested publisher with scoped secret and same-
     const workflow = await readFile(`.github/workflows/${name}.yml`, "utf8");
     assert.doesNotMatch(workflow, /foundry-release-tools/);
     assert.doesNotMatch(workflow, /ref: [0-9a-f]{40}\b/);
-    assert.match(workflow, /uses: \.\/\.github\/actions\/release-tools/);
+    assert.match(
+      workflow,
+      /uses: \.\/(dev\/workflow\/)?\.github\/actions\/release-tools/
+    );
     assert.match(
       workflow,
       /ssh-key: \$\{\{ secrets\.RELEASE_TOOLS_SSH_KEY \}\}/
@@ -301,4 +304,16 @@ test("release workflow keeps prereleases away from stable latest and Foundry, in
     /!contains\(inputs\.tag \|\| github\.ref_name, '-'\)/
   );
   assert.match(foundryJob, /github\.event_name == 'workflow_dispatch'/);
+});
+
+test("manual releases of older tags use the action of the running workflow and one commit", async () => {
+  const source = await readFile(".github/workflows/release.yml", "utf8");
+  assert.doesNotMatch(source, /uses: \.\/\.github\/actions\//);
+  assert.match(source, /ref: \$\{\{ github\.workflow_sha \}\}/);
+  const release = source.slice(
+    source.indexOf("  verify:"),
+    source.indexOf("  publish-foundry:")
+  );
+  assert.doesNotMatch(release, /ref: refs\/tags/);
+  assert.match(release, /ref: \$\{\{ needs\.check-tag\.outputs\.sha \}\}/);
 });

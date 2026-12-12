@@ -169,6 +169,13 @@ test("panel state pruning drops deleted actors and tokens but keeps shared and u
   assert.equal(panelStateTargetExists("player:layout"), true);
   assert.equal(panelStateTargetExists("Compendium.pack.Actor.x"), true);
   assert.equal(panelStateTargetExists("companion:Actor.a:Actor.b:x"), true);
+  // Documents that failed validation are not deleted documents.
+  actors.invalidDocumentIds = new Set(["broken"]);
+  scenes.invalidDocumentIds = new Set(["s2"]);
+  scenes.get("s1").tokens.invalidDocumentIds = new Set(["t3"]);
+  assert.equal(panelStateTargetExists("Actor.broken"), true);
+  assert.equal(panelStateTargetExists("Scene.s2.Token.t1"), true);
+  assert.equal(panelStateTargetExists("Scene.s1.Token.t3"), true);
   assert.deepEqual(
     Object.keys(
       prunePanelStates({ "Actor.alive": 1, "Actor.gone": 2, "Actor.keep": 3 }, [
@@ -316,7 +323,7 @@ test("batched settings pass their reopen keys and redundant reopens are skipped"
   assert.equal(runs, 2, "an unkeyed request always reopens");
 });
 
-test("GM drop registers dragstart once in the capture phase and removes it on dispose", () => {
+test("GM drop watches dragstart in both phases and removes both on dispose", () => {
   const { document } = installDom();
   const calls = [];
   const wrap = (target, name) => {
@@ -347,13 +354,13 @@ test("GM drop registers dragstart once in the capture phase and removes it on di
         target === "document" && action === kind && type === "dragstart"
     );
   assert.deepEqual(
-    dragstart("add").map(call => call[3]),
-    [true]
+    dragstart("add").map(call => Boolean(call[3])),
+    [true, false]
   );
   binding.dispose();
   assert.deepEqual(
-    dragstart("remove").map(call => call[3]),
-    [true]
+    dragstart("remove").map(call => Boolean(call[3])),
+    [true, false]
   );
 });
 

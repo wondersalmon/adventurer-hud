@@ -37,6 +37,8 @@ Enable the fixed toolbar in **Panel content → Visible sections**, then choose 
 
 Open the dice button in the bottom toolbar. Left-click a die to add it, right-click to remove it, or enter a formula such as `2d6 + 3`. Click **Roll** to roll or **Clear** to start over.
 
+The buttons under the dice set what a click or tap on a die does: **add**, quick roll, advantage or disadvantage. They are the touch-screen counterpart of Shift, Alt and Ctrl, and after a die rolls this way, the choice returns to **add**.
+
 ## Window and settings
 
 The new settings menu groups related options into sections. Use search to find a setting, or click a parent section to open its subsections.
@@ -45,6 +47,8 @@ The new settings menu groups related options into sections. Use search to find a
 - **Panel content:** choose visible sections, card details and which effects to display.
 - **Behavior and layout:** choose how characters open and whether they share a layout.
 - **Companions:** adjust companion control and shared senses.
+
+**Quick presets** switch all section toggles to Minimal or Full; adjust individual ones afterwards.
 
 **Apply** saves without closing; **Save and close** does both. The Saved/Unsaved indicator shows whether you have pending changes. Guides, release notes and feedback links are available in the same menu.
 

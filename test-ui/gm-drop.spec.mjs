@@ -178,6 +178,36 @@ for (const lang of ["en", "ru"]) {
       expect(
         await hint.evaluate(node => getComputedStyle(node).pointerEvents)
       ).toBe("none");
+      // A source that writes an unsupported payload while the event bubbles.
+      await page.evaluate(() => {
+        const data = new DataTransfer();
+        const source = document.querySelector("#directory");
+        source.addEventListener(
+          "dragstart",
+          event =>
+            event.dataTransfer.setData(
+              "text/plain",
+              JSON.stringify({ type: "JournalEntry", uuid: "JournalEntry.one" })
+            ),
+          { once: true }
+        );
+        source.dispatchEvent(
+          new DragEvent("dragstart", { bubbles: true, dataTransfer: data })
+        );
+        window.transfer = data;
+      });
+      await expect(hint).toHaveCount(0);
+      expect(
+        await page.evaluate(() => {
+          const over = new DragEvent("dragover", {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: window.transfer
+          });
+          document.querySelector(".ws-gm-combat").dispatchEvent(over);
+          return over.defaultPrevented;
+        })
+      ).toBe(false);
       await page.evaluate(() => {
         const data = new DataTransfer();
         const source = document.querySelector("#directory");

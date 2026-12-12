@@ -29,6 +29,9 @@ jobs:
     if: github.event_name == 'push' || inputs.stage == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Every later job builds this exact commit, even if the tag moves.
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
@@ -36,6 +39,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ inputs.tag || github.ref_name }}
+
+      - name: Record release commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Verify tag and package version
         run: |
@@ -48,11 +55,11 @@ jobs:
     if: github.event_name == 'push' || inputs.stage == 'release'
     uses: ./.github/workflows/verify.yml
     with:
-      ref: refs/tags/${{ inputs.tag || github.ref_name }}
+      ref: ${{ needs.check-tag.outputs.sha }}
       diagnostics-name: release-diagnostics-${{ inputs.tag || github.ref_name }}
 
   release:
-    needs: verify
+    needs: [check-tag, verify]
     if: github.event_name == 'push' || inputs.stage == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -64,10 +71,18 @@ jobs:
       - name: Check out release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          ref: ${{ needs.check-tag.outputs.sha }}
+
+      - name: Check out workflow actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: dev/workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
 
       - name: Check out pinned private release toolkit
-        uses: ./.github/actions/release-tools
+        uses: ./dev/workflow/.github/actions/release-tools
         with:
           ssh-key: ${{ secrets.RELEASE_TOOLS_SSH_KEY }}
 
@@ -99,7 +114,7 @@ jobs:
       group: foundry-release-${{ inputs.tag || github.ref_name }}
       cancel-in-progress: false
     timeout-minutes: 10
-    needs: release
+    needs: [check-tag, release]
     if: ${{ always() && !contains(inputs.tag || github.ref_name, '-') && ((github.event_name == 'workflow_dispatch' && inputs.stage != 'release') || needs.release.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
@@ -110,10 +125,18 @@ jobs:
       - name: Check out release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          ref: ${{ needs.check-tag.outputs.sha || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
+
+      - name: Check out workflow actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: dev/workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
 
       - name: Check out pinned private release toolkit
-        uses: ./.github/actions/release-tools
+        uses: ./dev/workflow/.github/actions/release-tools
         with:
           ssh-key: ${{ secrets.RELEASE_TOOLS_SSH_KEY }}
 

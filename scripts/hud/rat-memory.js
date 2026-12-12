@@ -3,6 +3,7 @@ import { reportFailure } from "../diagnostics.js";
 import {
   closeEscapeLayer,
   handleEscapeLayer,
+  isHudKeyTarget,
   openEscapeLayer
 } from "./escape-layers.js";
 
@@ -105,7 +106,12 @@ export function bindRatMemory({ app, t, isActive = () => app.rendered }) {
         event.stopPropagation();
         open = !open;
         sync();
-        if (open) openEscapeLayer(layer, () => close(true));
+        if (open)
+          openEscapeLayer(layer, () => close(true), document, {
+            owns: target =>
+              isHudKeyTarget(target, root) || Boolean(panel?.contains(target)),
+            holds: target => Boolean(panel?.contains(target))
+          });
         if (open)
           panel?.querySelector('[data-memory-action="settings"]')?.focus();
       });

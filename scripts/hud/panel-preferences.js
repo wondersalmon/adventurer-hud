@@ -43,6 +43,7 @@ const SCENE_TOKEN_KEY = /^Scene\.([^.]+)\.Token\.([^.]+)(?:\.Actor\.[^.]+)?$/;
 
 /**
  * Whether the document behind a panel-state key still exists in this world.
+ * Documents that failed validation are not returned by `get` but do exist.
  * Only keys that are plainly resolvable (world Actors and scene Tokens) can be
  * reported missing; shared layouts, companion keys, compendium documents and
  * anything else are kept, as is everything while the world collections are
@@ -51,15 +52,19 @@ const SCENE_TOKEN_KEY = /^Scene\.([^.]+)\.Token\.([^.]+)(?:\.Actor\.[^.]+)?$/;
  */
 export function panelStateTargetExists(key) {
   const game = /** @type {any} */ (globalThis).game;
+  const found = (collection, id) =>
+    Boolean(collection.get(id)) ||
+    Boolean(collection.invalidDocumentIds?.has(id));
   const actor = WORLD_ACTOR_KEY.exec(key);
-  if (actor) return !game?.actors?.get || Boolean(game.actors.get(actor[1]));
+  if (actor) return !game?.actors?.get || found(game.actors, actor[1]);
   const token = SCENE_TOKEN_KEY.exec(
     key.startsWith("gm:") ? key.slice(3) : key
   );
   if (token) {
     if (!game?.scenes?.get) return true;
     const scene = game.scenes.get(token[1]);
-    return Boolean(scene?.tokens?.get?.(token[2]));
+    if (!scene) return Boolean(game.scenes.invalidDocumentIds?.has(token[1]));
+    return !scene.tokens?.get || found(scene.tokens, token[2]);
   }
   return true;
 }

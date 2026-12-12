@@ -156,6 +156,7 @@ async function injectItemPreview(page) {
     "hud/escape-layers.js": [
       "closeEscapeLayer",
       "handleEscapeLayer",
+      "isHudKeyTarget",
       "openEscapeLayer"
     ]
   });

@@ -1,6 +1,6 @@
 {
   "name": "adventurer-hud",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "description": "A player-focused character, rolls and combat HUD for Foundry VTT D&D 5e.",
@@ -31,7 +31,7 @@
     "release:build": "node dev/release-tools/bin/package.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^22.22.2 || ^24.15.0 || >=26"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

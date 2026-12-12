@@ -1,6 +1,7 @@
 import {
   closeEscapeLayer,
   handleEscapeLayer,
+  isHudKeyTarget,
   openEscapeLayer
 } from "../escape-layers.js";
 
@@ -20,7 +21,7 @@ export function createItemPreview({
 }) {
   const doc = element.ownerDocument,
     view = doc.defaultView;
-  /** @typedef {{anchor: HTMLElement, item: any, owner: boolean, popup: HTMLElement|null, id: string, pinned: boolean, left: number|null, top: number|null}} Preview */
+  /** @typedef {{anchor: HTMLElement, item: any, owner: boolean, popup: HTMLElement|null, id: string, pinned: boolean, left: number|null, top: number|null, layer: object}} Preview */
   /** @type {Preview|null} */
   let active = null;
   /** @type {Set<Preview>} */
@@ -31,8 +32,6 @@ export function createItemPreview({
   let drag = null;
   let disposed = false,
     restoringFocus = false;
-  /** Escape layer shared with the other HUD overlays. */
-  const layer = {};
   const clearTimer = () => {
     clearTimeout(timer);
     timer = null;
@@ -59,13 +58,12 @@ export function createItemPreview({
       entry.anchor.setAttribute("aria-describedby", described.join(" "));
     else entry.anchor.removeAttribute("aria-describedby");
     entry.popup?.remove();
-    if (!entries().some(other => other.popup)) closeEscapeLayer(layer);
+    closeEscapeLayer(entry.layer);
   };
-  const closeTopPreview = () => {
-    const closing = [...entries()].reverse().find(entry => entry.popup);
-    if (!closing) return;
-    remove(closing);
-    restoreFocus(closing.anchor);
+  /** Close from the keyboard and return focus to the card. */
+  const dismiss = entry => {
+    remove(entry);
+    restoreFocus(entry.anchor);
   };
   const closeActive = () => {
     clearTimer();
@@ -139,7 +137,8 @@ export function createItemPreview({
       id: `ws-item-preview-${Math.random().toString(36).slice(2)}`,
       pinned: false,
       left: null,
-      top: null
+      top: null,
+      layer: {}
     };
     active = entry;
     try {
@@ -245,7 +244,10 @@ export function createItemPreview({
         popup
       );
       popup.showPopover?.();
-      openEscapeLayer(layer, closeTopPreview, doc);
+      openEscapeLayer(entry.layer, () => dismiss(entry), doc, {
+        owns: target => isHudKeyTarget(target, element),
+        holds: target => popup.contains(target)
+      });
       card.setAttribute(
         "aria-describedby",
         [card.getAttribute("aria-describedby"), entry.id]
@@ -314,12 +316,9 @@ export function createItemPreview({
       position(entry);
       return;
     }
-    if (event.key === "Escape" && entries().length)
-      handleEscapeLayer(event, layer, () => {
-        const closing = entry ?? active ?? [...locked].at(-1);
-        remove(closing);
-        restoreFocus(closing.anchor);
-      });
+    if (event.key === "Escape")
+      for (const open of entries())
+        if (handleEscapeLayer(event, open.layer, () => dismiss(open))) break;
   };
   const down = event => {
     const entry = previewFor(event.target);
@@ -386,7 +385,6 @@ export function createItemPreview({
     dispose() {
       disposed = true;
       close();
-      closeEscapeLayer(layer);
       observer?.disconnect();
       for (const [type, handler] of listeners)
         element.removeEventListener(type, handler);

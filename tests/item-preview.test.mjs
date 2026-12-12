@@ -361,3 +361,76 @@ test("Escape closes preview layers from the document when focus is outside the H
   assert.equal(f.element.querySelectorAll(".ws-item-preview").length, 0);
   assert.equal(press().defaultPrevented, false);
 });
+
+const pinTwo = async (t, f) => {
+  for (const id of ["a", "b"]) {
+    f.event(id, "mouseover");
+    t.mock.timers.tick(400);
+    await settle();
+    [...f.element.querySelectorAll(".ws-item-preview")]
+      .at(-1)
+      .querySelector("header button")
+      .click();
+  }
+  return [...f.element.querySelectorAll(".ws-item-preview")];
+};
+const escapeFrom = (f, target) => {
+  const event = new f.document.defaultView.Event("keydown", {
+    bubbles: true,
+    cancelable: true
+  });
+  Object.assign(event, { key: "Escape" });
+  target.dispatchEvent(event);
+  return event;
+};
+
+test("Escape keeps opening order between previews and other layers", async t => {
+  const f = fixture(t);
+  const { openEscapeLayer, closeEscapeLayer } =
+    await import("../scripts/hud/escape-layers.js");
+  f.event("a", "mouseover");
+  t.mock.timers.tick(400);
+  await settle();
+  f.element.querySelector(".ws-item-preview header button").click();
+  const closed = [];
+  const tray = {};
+  openEscapeLayer(
+    tray,
+    () => {
+      closed.push("tray");
+      closeEscapeLayer(tray);
+    },
+    f.document
+  );
+  f.event("b", "mouseover");
+  t.mock.timers.tick(400);
+  await settle();
+  const press = () => escapeFrom(f, f.document.body);
+  const count = () => f.element.querySelectorAll(".ws-item-preview").length;
+  press();
+  assert.deepEqual([count(), closed], [1, []]);
+  press();
+  assert.deepEqual([count(), closed], [1, ["tray"]]);
+  press();
+  assert.equal(count(), 0);
+});
+
+test("Escape closes the preview holding the focus, not the newest one", async t => {
+  const f = fixture(t);
+  const [first, second] = await pinTwo(t, f);
+  escapeFrom(f, first.querySelector("header button"));
+  assert.equal(first.isConnected, false);
+  assert.equal(second.isConnected, true);
+});
+
+test("Escape from an input or window outside the HUD is left alone", async t => {
+  const f = fixture(t);
+  await pinTwo(t, f);
+  const chat = f.document.createElement("textarea");
+  const dialog = f.document.createElement("dialog");
+  dialog.innerHTML = '<input type="text">';
+  f.document.body.append(chat, dialog);
+  for (const target of [chat, dialog.querySelector("input")])
+    assert.equal(escapeFrom(f, target).defaultPrevented, false);
+  assert.equal(f.element.querySelectorAll(".ws-item-preview").length, 2);
+});

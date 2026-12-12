@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.5.0
+
+### New
+
+- **Quick presets:** Switch all section toggles to Minimal or Full in the settings, then adjust individual ones. Nothing is saved until you apply.
+- **Dice tray on touch screens:** Buttons under the dice set what a tap does: add, quick roll, advantage or disadvantage.
+
+### Changes and improvements
+
+- **Escape:** Closes one HUD layer at a time, newest first, or the pinned description that has keyboard focus. Descriptions and the Rat memory panel also close when focus is on the canvas, and ignore Escape from chat, dialogs and other windows. The dice tray and target selection still respond from anywhere.
+- **Readability:** Higher minimum text size and contrast, larger touch targets, and the custom text size applies to the player footer and dice tray.
+- **Release notes:** Languages without translated notes show the English text with an explanation.
+
+### Fixes
+
+- **GM drag and drop:** Journal entries and other unsupported objects no longer highlight the creature drop area.
+- **Saved layouts:** Cleaning up layouts of deleted actors and tokens keeps those of documents that merely failed to load.
+
+Documentation: [Player guide](docs/player-guide.md) · [GM guide](docs/gm-guide.md) · [Layout editor](docs/layout-guide.md).
+
 ## 2.4.0
 
 ### New

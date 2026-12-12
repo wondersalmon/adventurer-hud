@@ -39,6 +39,7 @@ export async function loadItemPreviewDependencies(page) {
     "hud/escape-layers.js": [
       "closeEscapeLayer",
       "handleEscapeLayer",
+      "isHudKeyTarget",
       "openEscapeLayer"
     ]
   });
