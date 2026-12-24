@@ -45,6 +45,14 @@
     "stylelint-config-standard": "^41.1.0",
     "typescript": "^7.1.2"
   },
+  "overrides": {
+    "linkedom": {
+      "htmlparser2": "^11.0.0"
+    },
+    "readdir-glob": {
+      "minimatch": "^11.0.8"
+    }
+  },
   "foundryRelease": {
     "toolkitRepository": "wondersalmon/foundry-release-tools",
     "revision": "6a6700245036300f9beeaca53636b476e1040075",
