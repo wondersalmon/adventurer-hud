@@ -47,7 +47,7 @@
   },
   "foundryRelease": {
     "toolkitRepository": "wondersalmon/foundry-release-tools",
-    "revision": "ce0605457e7fe4b12ace77be224d8f9819038de2",
+    "revision": "6a6700245036300f9beeaca53636b476e1040075",
     "sourceReleaseUrls": true,
     "defaultReleaseBuild": true,
     "benchmark": {
